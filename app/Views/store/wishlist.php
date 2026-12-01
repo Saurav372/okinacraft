@@ -23,10 +23,10 @@
         <?php foreach ($products as $prod): ?>
           <div class="wishlist-item-card" data-product-id="<?= (int)$prod['id'] ?>" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s;">
             
-            <div style="position: relative; aspect-ratio: 1; background: #f8fafc; overflow: hidden;">
+            <div style="position: relative; aspect-ratio: 1; background: #ffffff; overflow: hidden;">
               <a href="<?= base_url('/products/' . e($prod['handle'])) ?>">
                 <?php if (!empty($prod['image_src'])): ?>
-                  <img src="<?= base_url($prod['image_src']) ?>" alt="<?= e($prod['title']) ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                  <img src="<?= base_url($prod['image_src']) ?>" alt="<?= e($prod['title']) ?>" style="width: 100%; height: 100%; object-fit: contain; object-position: center center; background: #ffffff;">
                 <?php else: ?>
                   <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #94a3b8;">No Image</div>
                 <?php endif; ?>
@@ -117,9 +117,9 @@ document.addEventListener('DOMContentLoaded', function() {
         res.products.forEach(prod => {
           html += `
             <div class="wishlist-item-card" data-product-id="${prod.id}" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;">
-              <div style="position: relative; aspect-ratio: 1; background: #f8fafc; overflow: hidden;">
+              <div style="position: relative; aspect-ratio: 1; background: #ffffff; overflow: hidden;">
                 <a href="<?= base_url('/products/') ?>${prod.handle}">
-                  <img src="${prod.image_src ? '<?= base_url() ?>/' + prod.image_src : ''}" alt="${prod.title}" style="width: 100%; height: 100%; object-fit: cover;">
+                  <img src="${prod.image_src ? '<?= base_url() ?>/' + prod.image_src : ''}" alt="${prod.title}" style="width: 100%; height: 100%; object-fit: contain; object-position: center center; background: #ffffff;">
                 </a>
                 <button type="button" onclick="removeWishlistItem(${prod.id}, this)" title="Remove" style="position: absolute; top: 1.2rem; right: 1.2rem; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: #fff; border: 1px solid rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: center; cursor: pointer; color: #dc2626;">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>

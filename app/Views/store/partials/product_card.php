@@ -2,7 +2,9 @@
 $shape = $cardShape ?? 'standard';
 $isShaped = in_array($shape, ['arch', 'blob'], true);
 $shapeClass = $shape === 'arch' ? 'shape--arch' : ($shape === 'blob' ? 'shape--blob' : '');
-$ratio = !empty($product['image_ratio']) ? $product['image_ratio'] : '100%';
+// Enforce uniform 1:1 (100%) square cards for standard grids instead of legacy DB image_ratio values;
+// keep image_ratio fallback on shaped cards for backward compatibility.
+$ratio = ($isShaped && !empty($product['image_ratio'])) ? $product['image_ratio'] : '100%';
 $primaryImg = !empty($product['featured_image']) ? base_url($product['featured_image']) : '';
 $hoverImg = !empty($product['hover_image']) ? base_url($product['hover_image']) : '';
 $isSoldOut = empty($product['available']);
