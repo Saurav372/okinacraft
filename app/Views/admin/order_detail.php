@@ -38,6 +38,12 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
           <a href="<?= base_url('/admin/orders') ?>" class="btn btn-outline-secondary">
             <i class="ti ti-arrow-left me-1"></i> Back to Orders
           </a>
+          <form action="<?= base_url('/admin/orders/' . (int)$order['id'] . '/delete') ?>" method="post" class="d-inline" onsubmit="return confirm('Delete this order permanently? This action cannot be undone.');">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-outline-danger">
+              <i class="ti ti-trash me-1"></i> Delete Order
+            </button>
+          </form>
         </div>
       </div>
     </div>

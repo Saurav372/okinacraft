@@ -396,6 +396,37 @@ class AdminController extends BaseController
         return redirect()->to('/admin/orders/' . $id);
     }
 
+    public function orderDelete(int $id)
+    {
+        $orderModel = new OrderModel();
+        $order = $orderModel->find($id);
+        if (!$order) {
+            session()->setFlashdata('error', 'Order not found.');
+            return redirect()->to('/admin/orders');
+        }
+
+        $db = Database::connect();
+        $db->transStart();
+        $db->table('order_items')->where('order_id', $id)->delete();
+        $db->table('orders')->where('id', $id)->delete();
+        $db->transComplete();
+
+        if (!$db->transStatus()) {
+            session()->setFlashdata('error', 'Could not delete order.');
+            return redirect()->to('/admin/orders/' . $id);
+        }
+
+        session()->setFlashdata('success', 'Order ' . $order['order_number'] . ' deleted.');
+
+        $status = (string)$this->request->getPost('return_status');
+        $allowedStatuses = ['pending', 'confirmed', 'printing', 'shipped', 'delivered', 'cancelled'];
+        if (in_array($status, $allowedStatuses, true)) {
+            return redirect()->to('/admin/orders?status=' . $status);
+        }
+
+        return redirect()->to('/admin/orders');
+    }
+
     public function messages()
     {
         $admin = $this->auth->admin();

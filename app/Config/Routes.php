@@ -88,6 +88,7 @@ $routes->group('admin', ['filter' => 'adminauth'], static function ($routes) {
     $routes->get('orders', 'AdminController::orders');
     $routes->get('orders/(:num)', 'AdminController::orderDetail/$1');
     $routes->post('orders/(:num)', 'AdminController::orderUpdate/$1');
+    $routes->post('orders/(:num)/delete', 'AdminController::orderDelete/$1');
 
     $routes->get('messages', 'AdminController::messages');
     $routes->post('messages', 'AdminController::messageAction');

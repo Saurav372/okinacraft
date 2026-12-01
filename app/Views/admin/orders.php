@@ -65,7 +65,7 @@
                 <th>Payment</th>
                 <th>Fulfillment</th>
                 <th>Order Date</th>
-                <th class="w-1"></th>
+                <th class="text-end pe-3" style="min-width: 140px;">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -113,10 +113,19 @@
                   <td class="text-secondary small">
                     <?= date('d M Y, H:i', strtotime($o['created_at'])) ?>
                   </td>
-                  <td>
-                    <a href="<?= base_url('/admin/orders/' . (int)$o['id']) ?>" class="btn btn-sm btn-outline-secondary">
-                      <i class="ti ti-eye me-1"></i> Details
-                    </a>
+                  <td class="text-end pe-3">
+                    <div class="btn-group btn-group-sm">
+                      <a href="<?= base_url('/admin/orders/' . (int)$o['id']) ?>" class="btn btn-outline-secondary" title="View Details">
+                        <i class="ti ti-eye me-1"></i> Details
+                      </a>
+                      <form action="<?= base_url('/admin/orders/' . (int)$o['id'] . '/delete') ?>" method="post" class="d-inline" onsubmit="return confirm('Delete this order permanently? This action cannot be undone.');">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="return_status" value="<?= e($status) ?>">
+                        <button type="submit" class="btn btn-outline-danger" title="Delete Order">
+                          <i class="ti ti-trash"></i>
+                        </button>
+                      </form>
+                    </div>
                   </td>
                 </tr>
               <?php endforeach; ?>
