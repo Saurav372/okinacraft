@@ -158,7 +158,7 @@ foreach ($images as $img) {
               </div>
               <div class="bulk-main-sub-line" id="bulk-main-sub-line">
                 <span id="bulk-unit-breakdown" class="bulk-unit-breakdown" style="display:none;"></span>
-                <span id="bulk-default-note" class="bulk-fee-note">Volume discounts apply if quantity &gt; 1</span>
+                <span id="bulk-default-note" class="bulk-fee-note" style="display:none;">Volume discounts apply</span>
               </div>
             </div>
           <?php else: ?>

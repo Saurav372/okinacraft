@@ -648,7 +648,7 @@
             pdpSaveBadge.style.display = 'none';
           }
         }
-        if (bulkDefaultNote) bulkDefaultNote.style.display = 'inline-block';
+        if (bulkDefaultNote) bulkDefaultNote.style.display = 'none';
         if (bulkUnitBreakdown) bulkUnitBreakdown.style.display = 'none';
       } else {
         pdpPriceDisplay.innerHTML = `${formatInr(totalAmount)}`;
@@ -668,7 +668,9 @@
             pdpSaveBadge.style.display = 'none';
           }
         }
-        if (bulkDefaultNote) bulkDefaultNote.style.display = 'none';
+        if (bulkDefaultNote) {
+          bulkDefaultNote.style.display = (qty >= 2 && bulkTiers && bulkTiers.length) ? 'inline-block' : 'none';
+        }
         if (bulkUnitBreakdown) {
           bulkUnitBreakdown.style.display = 'inline-block';
           bulkUnitBreakdown.textContent = `${formatInr(unitPrice)} each / ${qty} units`;
