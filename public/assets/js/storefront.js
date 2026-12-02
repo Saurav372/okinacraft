@@ -553,6 +553,7 @@
     const basePrice = getBasePrice();
 
     let matchedTier = null;
+    let matchedIndex = -1;
     let minPrice = basePrice;
     let maxPrice = basePrice;
 
@@ -561,14 +562,25 @@
       minPrice = allPrices.length ? Math.min(...allPrices) : basePrice;
       maxPrice = allPrices.length ? Math.max(...allPrices) : basePrice;
 
-      for (const t of bulkTiers) {
+      // Pick the single best matching tier (handles overlapping ranges such as 1-9 and 2-5)
+      bulkTiers.forEach((t, idx) => {
         const minQ = parseInt(t.min_qty, 10) || 1;
         const maxQ = t.max_qty !== null && t.max_qty !== undefined && String(t.max_qty).trim() !== '' ? parseInt(t.max_qty, 10) : Infinity;
         if (qty >= minQ && qty <= maxQ) {
-          matchedTier = t;
-          break;
+          const tPrice = parseFloat(t.unit_price);
+          if (!matchedTier) {
+            matchedTier = t;
+            matchedIndex = idx;
+          } else {
+            const bestPrice = parseFloat(matchedTier.unit_price);
+            const bestMinQ = parseInt(matchedTier.min_qty, 10) || 1;
+            if (tPrice < bestPrice || (tPrice === bestPrice && minQ > bestMinQ)) {
+              matchedTier = t;
+              matchedIndex = idx;
+            }
+          }
         }
-      }
+      });
     }
 
     const unitPrice = matchedTier ? parseFloat(matchedTier.unit_price) : basePrice;
@@ -708,20 +720,15 @@
       mainBuyBtn.textContent = `Buy it now · ${formatInr(totalAmount)}`;
     }
 
-    // Update Tier Grid Active State
-    tierChips.forEach(chip => {
-      const minQ = parseInt(chip.getAttribute('data-min'), 10) || 1;
-      const maxQ = parseInt(chip.getAttribute('data-max'), 10) || Infinity;
-      if (qty >= minQ && qty <= maxQ) {
-        chip.classList.add('active');
-      } else {
-        chip.classList.remove('active');
-      }
+    // Update Tier Grid Active State (only highlight the single matched tier)
+    tierChips.forEach((chip, idx) => {
+      chip.classList.toggle('active', idx === matchedIndex);
     });
 
     // Update Dynamic Upsell Banner
     if (pdpQtyUpsellBanner && bulkTiers && bulkTiers.length) {
-      const nextTier = bulkTiers.find(t => parseInt(t.min_qty, 10) > qty);
+      const nextTier = bulkTiers.find(t => parseInt(t.min_qty, 10) > qty && parseFloat(t.unit_price) < unitPrice)
+        || bulkTiers.find(t => parseInt(t.min_qty, 10) > qty);
       if (nextTier) {
         const nextMin = parseInt(nextTier.min_qty, 10);
         const nextPrice = parseFloat(nextTier.unit_price);
@@ -1067,26 +1074,46 @@
       });
     }
 
-    // Scroll listener: appear after first scroll (~180px)
+    // Scroll visibility rules:
+    // 1. Naturally hidden on initial page load
+    // 2. Appears when scrolling down
+    // 3. Hides when scrolling up (or at very top of page)
+    // 4. Stays shown in all other situations (e.g. when scroll pauses after scrolling down)
     let isVisible = false;
     let ticking = false;
+    let lastScrollY = Math.max(0, window.pageYOffset || document.documentElement.scrollTop || 0);
+    const SCROLL_THRESHOLD = 6;
+
+    function setStickyVisibility(nextVisible) {
+      if (nextVisible === isVisible) return;
+      isVisible = nextVisible;
+      stickyBar.classList.toggle('visible', isVisible);
+      stickyBar.setAttribute('aria-hidden', isVisible ? 'false' : 'true');
+    }
 
     function handleScroll() {
-      const scrollY = window.pageYOffset || document.documentElement.scrollTop;
-      const shouldShow = scrollY > 180;
+      const currentScrollY = Math.max(0, window.pageYOffset || document.documentElement.scrollTop || 0);
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const delta = currentScrollY - lastScrollY;
 
-      if (shouldShow !== isVisible) {
-        isVisible = shouldShow;
-        if (isVisible) {
-          stickyBar.classList.add('visible');
-          stickyBar.setAttribute('aria-hidden', 'false');
-        } else {
-          stickyBar.classList.remove('visible');
-          stickyBar.setAttribute('aria-hidden', 'true');
-        }
+      if (currentScrollY <= 10) {
+        setStickyVisibility(false);
+        lastScrollY = currentScrollY;
+      } else if (currentScrollY > maxScroll) {
+        // Ignore rubber-band overscroll past bottom edge
+        lastScrollY = currentScrollY;
+      } else if (delta > SCROLL_THRESHOLD) {
+        setStickyVisibility(true);
+        lastScrollY = currentScrollY;
+      } else if (delta < -SCROLL_THRESHOLD) {
+        setStickyVisibility(false);
+        lastScrollY = currentScrollY;
       }
       ticking = false;
     }
+
+    // Ensure naturally hidden on initial page load
+    setStickyVisibility(false);
 
     window.addEventListener('scroll', () => {
       if (!ticking) {
@@ -1094,8 +1121,6 @@
         ticking = true;
       }
     }, { passive: true });
-
-    handleScroll();
   }
 
   initStickyAddToCart();

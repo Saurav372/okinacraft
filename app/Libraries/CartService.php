@@ -166,16 +166,20 @@ class CartService
             $tierDiscountPercent = 0.0;
             $appliedTier = null;
 
-            // Check Bulk Tier Pricing
+            // Check Bulk Tier Pricing (pick best matching tier if ranges overlap)
             if (!empty($product['enable_bulk_pricing']) && !empty($product['bulk_tiers'])) {
+                $bestMinQ = -1;
                 foreach ($product['bulk_tiers'] as $tier) {
                     $minQ = (int)($tier['min_qty'] ?? 1);
                     $maxQ = isset($tier['max_qty']) && $tier['max_qty'] !== null ? (int)$tier['max_qty'] : PHP_INT_MAX;
                     if ($qty >= $minQ && $qty <= $maxQ) {
-                        $unitPrice = (float)($tier['unit_price'] ?? $baseUnitPrice);
-                        $tierDiscountPercent = (float)($tier['discount_percent'] ?? 0.0);
-                        $appliedTier = $tier;
-                        break;
+                        $tPrice = (float)($tier['unit_price'] ?? $baseUnitPrice);
+                        if ($appliedTier === null || $tPrice < $unitPrice || ($tPrice === $unitPrice && $minQ > $bestMinQ)) {
+                            $unitPrice = $tPrice;
+                            $tierDiscountPercent = (float)($tier['discount_percent'] ?? 0.0);
+                            $appliedTier = $tier;
+                            $bestMinQ = $minQ;
+                        }
                     }
                 }
             }

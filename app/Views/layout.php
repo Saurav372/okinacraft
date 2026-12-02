@@ -385,18 +385,6 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
                 </a>
               </li>
               <li>
-                <a href="<?= base_url('/search?q=oversized') ?>" class="footer-icon-link">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
-                  <span>Oversized T-Shirts</span>
-                </a>
-              </li>
-              <li>
-                <a href="<?= base_url('/search?q=hoodie') ?>" class="footer-icon-link">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3H8l-4 5v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-4-5z"/><polyline points="9 3 9 9 12 11 15 9 15 3"/></svg>
-                  <span>Hoodies &amp; Fleece</span>
-                </a>
-              </li>
-              <li>
                 <a href="<?= base_url('/collections/all') ?>" class="footer-icon-link">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                   <span>Special Offers</span>
@@ -511,7 +499,7 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
                     <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
                   </svg>
                 </span>
-                <input type="email" placeholder="Enter your email address" required aria-label="Email address for newsletter">
+                <input type="email" placeholder="Enter your email" required aria-label="Email address for newsletter">
               </div>
               <button type="submit" class="footer-newsletter-submit">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
