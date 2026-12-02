@@ -117,7 +117,7 @@ $old = $old ?? [];
                 <div style="font-size:1.25rem;color:var(--color-muted);">
                   Qty: <?= (int)$item['quantity'] ?> &times; <?= e(money_short_inr($item['unit_price'])) ?>
                   <?php if (isset($item['gst_rate']) && (float)$item['gst_rate'] > 0): ?>
-                    &middot; <span style="color:#000;font-weight:600;">GST <?= (float)$item['gst_rate'] ?>% (+<?= e(money_short_inr($item['line_tax'])) ?>)</span>
+                    &middot; <span>Incl. <?= (float)$item['gst_rate'] ?>% GST</span>
                   <?php endif; ?>
                 </div>
                 <?php if (!empty($item['is_bulk_discounted'])): ?>
@@ -143,8 +143,8 @@ $old = $old ?? [];
               $allRates = array_unique(array_map(fn($it) => (float)($it['gst_rate'] ?? 5), $cart['items']));
               $rateLabel = count($allRates) === 1 ? '(' . $allRates[0] . '%)' : '';
             ?>
-            <div style="display:flex;justify-content:space-between;color:var(--color-muted,#555);">
-              <span>Estimated GST <?= $rateLabel ?></span>
+            <div style="display:flex;justify-content:space-between;color:var(--color-muted,#555);font-size:1.35rem;">
+              <span>Includes GST <?= $rateLabel ?></span>
               <span><?= e(money_short_inr($cart['tax_total'])) ?></span>
             </div>
           <?php endif; ?>

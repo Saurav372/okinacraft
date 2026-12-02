@@ -99,11 +99,11 @@
 
       <div class="cart-footer">
         <div class="cart-totals">
-          <span style="font-size:1.5rem;">Estimated subtotal</span>
+          <span style="font-size:1.5rem;">Subtotal</span>
           <strong><?= e(money_format_inr($cart['subtotal'])) ?></strong>
         </div>
         <div style="font-size:1.35rem;color:var(--color-muted);margin-top:0.4rem;">
-          Taxes and shipping calculated at checkout.
+          Inclusive of all taxes. Shipping calculated at checkout.
         </div>
         <div style="margin-top:1.2rem; width: min(35rem, 100%);">
           <a href="<?= base_url('/checkout') ?>" class="button button--full-width">Check out</a>

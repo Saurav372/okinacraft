@@ -186,7 +186,8 @@ class CartService
 
             $gstRate = isset($product['gst_rate']) && $product['gst_rate'] !== null && $product['gst_rate'] !== '' ? (float)$product['gst_rate'] : 5.00;
             $hsnCode = !empty($product['hsn_code']) ? (string)$product['hsn_code'] : '6109';
-            $lineTax = round($lineTotal * ($gstRate / 100), 2);
+            // Prices are GST-inclusive; extract included GST portion without adding to total.
+            $lineTax = $gstRate > 0 ? round($lineTotal * ($gstRate / (100 + $gstRate)), 2) : 0.0;
             $taxTotal += $lineTax;
 
             if (!(int)$product['free_delivery']) {
@@ -240,9 +241,9 @@ class CartService
             'items'             => $hydrated,
             'count'             => $count,
             'subtotal'          => $subtotal,
-            'tax_total'         => $taxTotal,
+            'tax_total'         => round($taxTotal, 2),
             'shipping'          => $shipping,
-            'total'             => $subtotal + $taxTotal + $shipping,
+            'total'             => $subtotal + $shipping,
             'all_free_delivery' => $allFreeDelivery,
             'free_threshold'    => $freeThreshold,
         ];

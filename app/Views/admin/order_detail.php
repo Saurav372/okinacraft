@@ -109,8 +109,11 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
                     </td>
                     <td class="text-center text-secondary">
                       <?= e(money_short_inr($item['unit_price'])) ?> × <?= (int)$item['quantity'] ?>
+                      <?php $isTaxInclusive = order_is_tax_inclusive($order); ?>
                       <?php if (!empty($item['gst_rate']) && (float)$item['gst_rate'] > 0): ?>
-                        <div class="small text-muted">GST <?= (float)$item['gst_rate'] ?>% (+<?= e(money_short_inr($item['tax_amount'] ?? 0)) ?>)</div>
+                        <div class="small text-muted">
+                          <?= $isTaxInclusive ? 'Incl. GST ' . (float)$item['gst_rate'] . '% (' . e(money_short_inr($item['tax_amount'] ?? 0)) . ')' : 'GST ' . (float)$item['gst_rate'] . '% (+' . e(money_short_inr($item['tax_amount'] ?? 0)) . ')' ?>
+                        </div>
                       <?php endif; ?>
                     </td>
                     <td class="text-end fw-bold text-dark">
@@ -132,7 +135,7 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
                 </div>
                 <?php if (!empty($order['tax_amount']) && (float)$order['tax_amount'] > 0): ?>
                   <div class="d-flex justify-content-between mb-1 text-secondary small">
-                    <span>GST / Taxes:</span>
+                    <span><?= $isTaxInclusive ? 'Includes GST:' : 'GST / Taxes:' ?></span>
                     <span class="fw-medium text-dark"><?= e(money_short_inr($order['tax_amount'])) ?></span>
                   </div>
                 <?php endif; ?>

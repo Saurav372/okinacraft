@@ -90,7 +90,7 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
         </div>
         <?php if (!empty($order['tax_amount']) && (float)$order['tax_amount'] > 0): ?>
           <div style="display: flex; justify-content: space-between; color: var(--color-muted);">
-            <span>Estimated GST / Tax</span>
+            <span><?= order_is_tax_inclusive($order) ? 'Includes GST' : 'GST / Taxes' ?></span>
             <span><?= e(money_short_inr($order['tax_amount'])) ?></span>
           </div>
         <?php endif; ?>

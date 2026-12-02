@@ -374,7 +374,7 @@ if (!empty($options)) {
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="document.getElementById('gst_rate').value='12.00'">12%</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="document.getElementById('gst_rate').value='18.00'">18%</button>
                 </div>
-                <small class="form-hint">Decided per product in admin, calculated at checkout.</small>
+                <small class="form-hint">GST % already included in product price (used for tax breakdown at checkout &amp; invoices).</small>
               </div>
 
               <div class="mb-0">

@@ -33,6 +33,26 @@ if (!function_exists('money_clean_inr')) {
     }
 }
 
+if (!function_exists('order_is_tax_inclusive')) {
+    /**
+     * Return true when an order's grand total already includes GST (subtotal + shipping),
+     * rather than legacy orders where tax_amount was added on top.
+     */
+    function order_is_tax_inclusive(array $order): bool
+    {
+        $subtotal = (float)($order['subtotal'] ?? 0);
+        $tax      = (float)($order['tax_amount'] ?? 0);
+        $shipping = (float)($order['shipping_cost'] ?? 0);
+        $total    = (float)($order['total'] ?? 0);
+
+        if ($tax <= 0.0) {
+            return true;
+        }
+
+        return abs($total - ($subtotal + $shipping)) <= 0.05;
+    }
+}
+
 if (!function_exists('slugify')) {
     function slugify(string $text): string
     {
