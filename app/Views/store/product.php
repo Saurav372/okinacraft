@@ -19,53 +19,92 @@ $bulkTiers = $hasBulk ? $product['bulk_tiers'] : [];
 $minBulkPrice = $product['min_bulk_price'] ?? (float)$product['price'];
 $maxBulkPrice = $product['max_bulk_price'] ?? (float)$product['price'];
 
-// Determine if product has Color and/or Size options
+// Determine primary image-matching option (Color preferred, otherwise Option 1 if non-size)
 $colorOpt = null;
 $sizeOpt = null;
+$firstNonSizeOpt = null;
 if (!empty($options)) {
   foreach ($options as $opt) {
     if (stripos($opt['name'], 'color') !== false || stripos($opt['name'], 'colour') !== false) {
       $colorOpt = $opt;
     } elseif (stripos($opt['name'], 'size') !== false) {
       $sizeOpt = $opt;
+    } elseif ($firstNonSizeOpt === null) {
+      $firstNonSizeOpt = $opt;
     }
   }
 }
+$galleryOpt = $colorOpt ?? $firstNonSizeOpt;
 
-// Detect color for each image for color filtering / switching
+// Detect variant/color assignment for each image (configured order preserved)
 $colorImageMap = [];
 $imagesWithColor = [];
 $defaultColor = '';
-if ($colorOpt) {
-  $cPos = (int)($colorOpt['position'] ?? 1);
-  $defaultColor = $firstVariant['option' . $cPos] ?? ($colorOpt['values'][0] ?? '');
+if ($galleryOpt) {
+  $cPos = (int)($galleryOpt['position'] ?? 1);
+  $defaultColor = (string)($firstVariant['option' . $cPos] ?? ($galleryOpt['values'][0] ?? ''));
 }
 
-foreach ($images as $img) {
+foreach ($images as $origIdx => $img) {
+  $explicitVal = trim((string)($img['variant_value'] ?? ''));
   $imgColor = '';
-  if ($colorOpt && !empty($colorOpt['values'])) {
-    foreach ($colorOpt['values'] as $cVal) {
+
+  if ($explicitVal !== '') {
+    $imgColor = $explicitVal;
+  } elseif ($galleryOpt && !empty($galleryOpt['values'])) {
+    // Backward-compatible fallback for older seeded images without variant_value
+    foreach ($galleryOpt['values'] as $cVal) {
       if (stripos($img['alt'] ?? '', $cVal) !== false) {
         $imgColor = $cVal;
         break;
       }
     }
-  }
-  // Fallback detection from known image filenames
-  if ($imgColor === '' && $colorOpt) {
-    if (strpos($img['src'], '74d844') !== false) $imgColor = 'Maroon';
-    elseif (strpos($img['src'], '02cfe9') !== false) $imgColor = 'Beige';
-    elseif (strpos($img['src'], 'c6ed92') !== false) $imgColor = 'Black';
-    elseif (strpos($img['src'], '1a6c77') !== false) $imgColor = 'White';
-    elseif (strpos($img['src'], 'fa716d') !== false) $imgColor = 'Black';
-    elseif (strpos($img['src'], 'fe889d') !== false) $imgColor = 'Off-White';
+    if ($imgColor === '') {
+      if (strpos($img['src'], '74d844') !== false) $imgColor = 'Maroon';
+      elseif (strpos($img['src'], '02cfe9') !== false) $imgColor = 'Beige';
+      elseif (strpos($img['src'], 'c6ed92') !== false) $imgColor = 'Black';
+      elseif (strpos($img['src'], '1a6c77') !== false) $imgColor = 'White';
+      elseif (strpos($img['src'], 'fa716d') !== false) $imgColor = 'Black';
+      elseif (strpos($img['src'], 'fe889d') !== false) $imgColor = 'Off-White';
+    }
   }
 
-  if ($imgColor !== '' && !isset($colorImageMap[$imgColor])) {
-    $colorImageMap[$imgColor] = $img['src'];
+  $colorKey = strtolower(trim($imgColor));
+  if ($colorKey !== '' && !isset($colorImageMap[$colorKey])) {
+    $colorImageMap[$colorKey] = $img['src'];
   }
   $img['color'] = $imgColor;
+  $img['orig_index'] = $origIdx;
   $imagesWithColor[] = $img;
+}
+
+// Option 2 gallery order on initial load:
+// 1. Default color/variant images first (in configured order)
+// 2. General (unassigned) images afterward (in configured order)
+// 3. Fallback to all product images if default color has no assigned images
+$initialMainSrc = $imagesWithColor[0]['src'] ?? '';
+$orderedThumbs = $imagesWithColor;
+$hasDefaultSpecific = false;
+if ($defaultColor !== '' && !empty($imagesWithColor)) {
+  $defLower = strtolower(trim($defaultColor));
+  $specificImgs = [];
+  $generalImgs = [];
+  $otherImgs = [];
+  foreach ($imagesWithColor as $img) {
+    $cLower = strtolower(trim((string)($img['color'] ?? '')));
+    if ($cLower === $defLower) {
+      $specificImgs[] = $img;
+    } elseif ($cLower === '') {
+      $generalImgs[] = $img;
+    } else {
+      $otherImgs[] = $img;
+    }
+  }
+  if (!empty($specificImgs)) {
+    $hasDefaultSpecific = true;
+    $initialMainSrc = $specificImgs[0]['src'];
+    $orderedThumbs = array_merge($specificImgs, $generalImgs, $otherImgs);
+  }
 }
 ?>
 <section class="product-section">
@@ -76,30 +115,25 @@ foreach ($images as $img) {
       <div class="product-gallery">
         <div class="product-gallery__main">
           <?php if (!empty($imagesWithColor)): ?>
-            <?php
-              $initialMainSrc = $imagesWithColor[0]['src'];
-              if ($defaultColor && !empty($colorImageMap[$defaultColor])) {
-                $initialMainSrc = $colorImageMap[$defaultColor];
-              }
-            ?>
             <img id="pdp-main-image" src="<?= base_url($initialMainSrc) ?>" alt="<?= e($product['title']) ?>">
           <?php endif; ?>
         </div>
 
         <?php if (count($imagesWithColor) > 1): ?>
           <div class="product-gallery__thumbs" id="pdp-gallery-thumbs">
-            <?php foreach ($imagesWithColor as $idx => $img): ?>
+            <?php foreach ($orderedThumbs as $idx => $img): ?>
               <?php
-                $imgColor = $img['color'] ?? '';
-                $isColorMatch = empty($defaultColor) || empty($imgColor) || ($imgColor === $defaultColor);
-                $isActiveThumb = ($img['src'] === $initialMainSrc);
+                $imgColor = trim((string)($img['color'] ?? ''));
+                $isVisibleThumb = !$hasDefaultSpecific || $imgColor === '' || strcasecmp($imgColor, $defaultColor) === 0;
+                $isActiveThumb = ($idx === 0);
               ?>
               <button
                 type="button"
                 class="product-gallery__thumb <?= $isActiveThumb ? 'active' : '' ?>"
                 data-src="<?= base_url($img['src']) ?>"
                 data-color="<?= e($imgColor) ?>"
-                style="<?= $isColorMatch ? '' : 'display:none;' ?>"
+                data-original-index="<?= (int)($img['orig_index'] ?? $idx) ?>"
+                style="<?= $isVisibleThumb ? '' : 'display:none;' ?>"
                 aria-label="View image <?= $idx + 1 ?>"
               >
                 <img src="<?= base_url($img['src']) ?>" alt="<?= e($img['alt'] ?? ($product['title'] . ' thumbnail ' . ($idx + 1))) ?>" loading="lazy">
@@ -236,7 +270,7 @@ foreach ($images as $img) {
                         $isLight = !empty($colorInfo['light']);
                         $bgHex = $colorInfo['hex'];
                         $isActive = ($val === $defaultVal);
-                        $matchedImg = $colorImageMap[$val] ?? '';
+                        $matchedImg = $colorImageMap[strtolower(trim($val))] ?? '';
                       ?>
                       <button
                         type="button"

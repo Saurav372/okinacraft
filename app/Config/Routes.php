@@ -81,6 +81,7 @@ $routes->group('admin', ['filter' => 'adminauth'], static function ($routes) {
     $routes->get('products/(:num)/edit', 'AdminController::productForm/$1');
     $routes->post('products/(:num)/edit', 'AdminController::productSave/$1');
     $routes->post('products/(:num)/delete', 'AdminController::productDelete/$1');
+    $routes->post('products/upload-image', 'AdminController::productUploadImage');
 
     $routes->get('collections', 'AdminController::collections');
     $routes->post('collections', 'AdminController::collectionSave');

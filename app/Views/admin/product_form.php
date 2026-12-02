@@ -34,6 +34,14 @@ if (!empty($options)) {
         }
     }
 }
+
+$variantOpt1Values = [];
+foreach ($variants as $vRow) {
+    $o1 = trim((string)($vRow['option1'] ?? ''));
+    if ($o1 !== '' && $o1 !== 'Default Title' && !in_array($o1, $variantOpt1Values, true)) {
+        $variantOpt1Values[] = $o1;
+    }
+}
 ?>
 
 <div class="page-header d-print-none">
@@ -117,34 +125,79 @@ if (!empty($options)) {
 
           <!-- Product Media / Images Card -->
           <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-transparent py-3">
-              <h3 class="card-title fw-bold mb-0">Product Images</h3>
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 bg-transparent py-3">
+              <div>
+                <h3 class="card-title fw-bold mb-0">Product Images</h3>
+                <div class="card-subtitle text-secondary small">Drag cards or use ← → to set display order. Assign each photo to a Color/Variant or leave as General.</div>
+              </div>
+              <span class="badge bg-secondary-lt font-monospace" id="product-images-count"><?= count($images) ?> image(s)</span>
             </div>
             <div class="card-body">
-              <?php if (!empty($images)): ?>
-                <div class="mb-3">
-                  <label class="form-label fw-semibold">Current Images</label>
-                  <div class="row g-2" id="existing-images-container">
-                    <?php foreach ($images as $im): ?>
-                      <div class="col-auto existing-image-item">
-                        <div class="card p-1 text-center position-relative shadow-none border">
-                          <img src="<?= base_url($im['src']) ?>" style="width: 80px; height: 80px; object-fit: cover; border-radius: 4px;" alt="">
-                          <input type="hidden" name="existing_images[]" value="<?= e($im['src']) ?>">
-                          <button type="button" class="btn btn-sm btn-outline-danger btn-icon position-absolute top-0 end-0 m-1" onclick="this.closest('.existing-image-item').remove()" title="Remove image">
-                            <i class="ti ti-x"></i>
+              <div class="mb-3">
+                <div class="row g-2" id="existing-images-container">
+                  <?php foreach ($images as $imIdx => $im): ?>
+                    <?php
+                      $savedVar = trim((string)($im['variant_value'] ?? ''));
+                      $cardOpts = $variantOpt1Values;
+                      if ($savedVar !== '' && !in_array($savedVar, $cardOpts, true)) {
+                          $cardOpts[] = $savedVar;
+                      }
+                      $posNum = $imIdx + 1;
+                      $badgeText = $posNum === 1 ? '#1 Featured' : ($posNum === 2 ? '#2 Hover' : '#' . $posNum);
+                      $badgeCls = $posNum === 1 ? 'bg-dark text-white' : ($posNum === 2 ? 'bg-blue-lt text-blue' : 'bg-secondary-lt');
+                    ?>
+                    <div class="col-6 col-sm-4 col-md-3 existing-image-item" draggable="true">
+                      <div class="card p-2 position-relative shadow-none border h-100" style="cursor: grab;">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                          <span class="badge <?= $badgeCls ?> img-order-badge" style="font-size: 0.7rem;"><?= $badgeText ?></span>
+                          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 24px; height: 24px;" onclick="removeImageCard(this)" title="Remove image">
+                            <i class="ti ti-x" style="font-size: 0.85rem;"></i>
+                          </button>
+                        </div>
+                        <div class="bg-white rounded border mb-2 d-flex align-items-center justify-content-center" style="aspect-ratio: 1 / 1; overflow: hidden;">
+                          <img src="<?= base_url($im['src']) ?>" style="width: 100%; height: 100%; object-fit: contain;" alt="">
+                        </div>
+                        <input type="hidden" name="existing_images[]" value="<?= e($im['src']) ?>">
+                        <select name="existing_image_variants[]" class="form-select form-select-sm image-variant-select mb-2" title="Assign image to Color / Variant">
+                          <option value="" <?= $savedVar === '' ? 'selected' : '' ?>>All / General</option>
+                          <?php foreach ($cardOpts as $optVal): ?>
+                            <option value="<?= e($optVal) ?>" <?= strcasecmp($savedVar, $optVal) === 0 ? 'selected' : '' ?>><?= e($optVal) ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                        <div class="btn-group btn-group-sm w-100 mt-auto">
+                          <button type="button" class="btn btn-outline-secondary py-0" onclick="moveImageCard(this, -1)" title="Move Left / Earlier">
+                            <i class="ti ti-arrow-left"></i>
+                          </button>
+                          <button type="button" class="btn btn-outline-secondary py-0" onclick="moveImageCard(this, 1)" title="Move Right / Later">
+                            <i class="ti ti-arrow-right"></i>
                           </button>
                         </div>
                       </div>
-                    <?php endforeach; ?>
-                  </div>
+                    </div>
+                  <?php endforeach; ?>
                 </div>
-              <?php endif; ?>
-
-              <div class="mb-3">
-                <label class="form-label fw-semibold">Upload New Photos (multiple allowed)</label>
-                <input type="file" class="form-control" name="new_images[]" multiple accept="image/*">
-                <small class="form-hint">Accepted formats: JPG, PNG, WebP. Recommended size: 1000×1000px.</small>
+                <div id="no-images-placeholder" class="text-center text-muted small py-3 border rounded bg-light" style="<?= !empty($images) ? 'display:none;' : '' ?>">
+                  No product images uploaded yet. Choose photos below to upload and organize them.
+                </div>
               </div>
+
+              <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold" for="upload-default-variant">Tag Uploaded Photos As</label>
+                  <select id="upload-default-variant" class="form-select form-select-sm">
+                    <option value="">All / General</option>
+                    <?php foreach ($variantOpt1Values as $optVal): ?>
+                      <option value="<?= e($optVal) ?>"><?= e($optVal) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-8">
+                  <label class="form-label fw-semibold" for="product-new-images-input">Upload New Photos (multiple allowed)</label>
+                  <input type="file" id="product-new-images-input" class="form-control form-control-sm" name="new_images[]" multiple accept="image/*">
+                </div>
+              </div>
+              <div id="image-upload-status" class="small mt-2" style="display:none;"></div>
+              <small class="form-hint d-block mt-1">Accepted formats: JPG, PNG, WebP (max 10 MB each). Recommended size: 1000×1000px. Upload and arrange order immediately before saving.</small>
             </div>
           </div>
 
@@ -463,6 +516,119 @@ if (!empty($options)) {
 </div>
 
 <script>
+  function getUniqueVariantOption1Values() {
+    var vals = [];
+    document.querySelectorAll('input[name="variant_opt1[]"]').forEach(function (inp) {
+      var v = (inp.value || '').trim();
+      if (v && v !== 'Default Title' && vals.indexOf(v) === -1) {
+        vals.push(v);
+      }
+    });
+    return vals;
+  }
+
+  function syncImageVariantDropdowns() {
+    var opt1Vals = getUniqueVariantOption1Values();
+    var selects = Array.from(document.querySelectorAll('.image-variant-select'));
+    var defaultSelect = document.getElementById('upload-default-variant');
+    if (defaultSelect) selects.push(defaultSelect);
+
+    selects.forEach(function (sel) {
+      var curVal = sel.value;
+      var localOpts = opt1Vals.slice();
+      if (curVal && localOpts.indexOf(curVal) === -1) {
+        localOpts.push(curVal);
+      }
+      sel.innerHTML = '<option value="">All / General</option>';
+      localOpts.forEach(function (ov) {
+        var opt = document.createElement('option');
+        opt.value = ov;
+        opt.textContent = ov;
+        if (curVal && curVal.toLowerCase() === ov.toLowerCase()) {
+          opt.selected = true;
+        }
+        sel.appendChild(opt);
+      });
+    });
+  }
+
+  function refreshImageOrderBadges() {
+    var container = document.getElementById('existing-images-container');
+    if (!container) return;
+    var items = container.querySelectorAll('.existing-image-item');
+    items.forEach(function (item, idx) {
+      var badge = item.querySelector('.img-order-badge');
+      if (!badge) return;
+      var pos = idx + 1;
+      badge.className = 'badge img-order-badge ' + (pos === 1 ? 'bg-dark text-white' : (pos === 2 ? 'bg-blue-lt text-blue' : 'bg-secondary-lt'));
+      badge.textContent = pos === 1 ? '#1 Featured' : (pos === 2 ? '#2 Hover' : '#' + pos);
+    });
+
+    var countBadge = document.getElementById('product-images-count');
+    if (countBadge) countBadge.textContent = items.length + ' image(s)';
+
+    var placeholder = document.getElementById('no-images-placeholder');
+    if (placeholder) placeholder.style.display = items.length === 0 ? '' : 'none';
+  }
+
+  function moveImageCard(btn, direction) {
+    var card = btn.closest('.existing-image-item');
+    var container = document.getElementById('existing-images-container');
+    if (!card || !container) return;
+    if (direction < 0 && card.previousElementSibling) {
+      container.insertBefore(card, card.previousElementSibling);
+    } else if (direction > 0 && card.nextElementSibling) {
+      container.insertBefore(card.nextElementSibling, card);
+    }
+    refreshImageOrderBadges();
+  }
+
+  function removeImageCard(btn) {
+    var card = btn.closest('.existing-image-item');
+    if (card) card.remove();
+    refreshImageOrderBadges();
+  }
+
+  function createImageCard(src, url, defaultVariant) {
+    var col = document.createElement('div');
+    col.className = 'col-6 col-sm-4 col-md-3 existing-image-item';
+    col.setAttribute('draggable', 'true');
+
+    col.innerHTML = `
+      <div class="card p-2 position-relative shadow-none border h-100" style="cursor: grab;">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="badge bg-secondary-lt img-order-badge" style="font-size: 0.7rem;">#</span>
+          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 24px; height: 24px;" onclick="removeImageCard(this)" title="Remove image">
+            <i class="ti ti-x" style="font-size: 0.85rem;"></i>
+          </button>
+        </div>
+        <div class="bg-white rounded border mb-2 d-flex align-items-center justify-content-center" style="aspect-ratio: 1 / 1; overflow: hidden;">
+          <img src="" style="width: 100%; height: 100%; object-fit: contain;" alt="">
+        </div>
+        <input type="hidden" name="existing_images[]" value="">
+        <select name="existing_image_variants[]" class="form-select form-select-sm image-variant-select mb-2" title="Assign image to Color / Variant"></select>
+        <div class="btn-group btn-group-sm w-100 mt-auto">
+          <button type="button" class="btn btn-outline-secondary py-0" onclick="moveImageCard(this, -1)" title="Move Left / Earlier">
+            <i class="ti ti-arrow-left"></i>
+          </button>
+          <button type="button" class="btn btn-outline-secondary py-0" onclick="moveImageCard(this, 1)" title="Move Right / Later">
+            <i class="ti ti-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    `;
+
+    col.querySelector('img').src = url;
+    col.querySelector('input[name="existing_images[]"]').value = src;
+    var sel = col.querySelector('.image-variant-select');
+    var opt = document.createElement('option');
+    opt.value = defaultVariant || '';
+    opt.textContent = defaultVariant || 'All / General';
+    opt.selected = true;
+    sel.appendChild(opt);
+    return col;
+  }
+
   function removeVariantRow(btn) {
     var rows = document.querySelectorAll('#variants-tbody .variant-row');
     if (rows.length <= 1) {
@@ -470,6 +636,7 @@ if (!empty($options)) {
       return;
     }
     btn.closest('.variant-row').remove();
+    syncImageVariantDropdowns();
   }
 
   function addVariantRow() {
@@ -655,6 +822,112 @@ if (!empty($options)) {
         }
       }
     });
+    // Sync image variant dropdowns when Option 1 values change
+    document.addEventListener('input', function (e) {
+      if (e.target && e.target.name === 'variant_opt1[]') {
+        syncImageVariantDropdowns();
+      }
+    });
+
+    // Drag & Drop Reordering for Product Images
+    var imgContainer = document.getElementById('existing-images-container');
+    var draggedCard = null;
+    if (imgContainer) {
+      imgContainer.addEventListener('dragstart', function (e) {
+        var card = e.target.closest('.existing-image-item');
+        if (!card) return;
+        draggedCard = card;
+        card.style.opacity = '0.5';
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', '');
+        }
+      });
+      imgContainer.addEventListener('dragend', function () {
+        if (draggedCard) {
+          draggedCard.style.opacity = '';
+          draggedCard = null;
+        }
+        refreshImageOrderBadges();
+      });
+      imgContainer.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        var target = e.target.closest('.existing-image-item');
+        if (!draggedCard || !target || target === draggedCard) return;
+        var rect = target.getBoundingClientRect();
+        var insertAfter = (e.clientX - rect.left) > (rect.width / 2);
+        if (insertAfter) {
+          imgContainer.insertBefore(draggedCard, target.nextSibling);
+        } else {
+          imgContainer.insertBefore(draggedCard, target);
+        }
+      });
+    }
+
+    // Instant Multi-Upload so admin can assign colors & reorder immediately
+    var newImgsInput = document.getElementById('product-new-images-input');
+    var uploadStatus = document.getElementById('image-upload-status');
+    var defaultVariantEl = document.getElementById('upload-default-variant');
+    if (newImgsInput && imgContainer) {
+      newImgsInput.addEventListener('change', async function () {
+        var files = Array.from(newImgsInput.files || []);
+        if (!files.length) return;
+
+        var chosenVariant = defaultVariantEl ? defaultVariantEl.value : '';
+        var csrfInput = document.querySelector('input[name="<?= csrf_token() ?>"]');
+        var uploaded = 0;
+        var failed = [];
+
+        if (uploadStatus) {
+          uploadStatus.style.display = 'block';
+          uploadStatus.className = 'small mt-2 text-primary fw-medium';
+          uploadStatus.textContent = 'Uploading ' + files.length + ' image(s)...';
+        }
+
+        for (var i = 0; i < files.length; i++) {
+          var fd = new FormData();
+          fd.append('image', files[i]);
+          if (csrfInput) {
+            fd.append(csrfInput.name, csrfInput.value);
+          }
+
+          try {
+            var resp = await fetch('<?= base_url('/admin/products/upload-image') ?>', {
+              method: 'POST',
+              headers: { 'X-Requested-With': 'XMLHttpRequest' },
+              body: fd
+            });
+            var data = await resp.json();
+            if (data.csrf_hash && csrfInput) {
+              csrfInput.value = data.csrf_hash;
+            }
+            if (data.ok && data.path) {
+              var cardEl = createImageCard(data.path, data.url, chosenVariant);
+              imgContainer.appendChild(cardEl);
+              syncImageVariantDropdowns();
+              refreshImageOrderBadges();
+              uploaded++;
+            } else {
+              failed.push(files[i].name + ': ' + (data.error || 'Upload error'));
+            }
+          } catch (err) {
+            failed.push(files[i].name + ': Network error');
+          }
+        }
+
+        // Clear file input so uploaded files aren't re-uploaded on form submit
+        newImgsInput.value = '';
+        if (uploadStatus) {
+          if (failed.length > 0) {
+            uploadStatus.className = 'small mt-2 text-danger';
+            uploadStatus.textContent = uploaded + ' uploaded. Failed: ' + failed.join('; ');
+          } else {
+            uploadStatus.className = 'small mt-2 text-success fw-medium';
+            uploadStatus.textContent = uploaded + ' image(s) uploaded. Arrange order or assign variants, then click Save.';
+          }
+        }
+      });
+    }
   });
 </script>
 

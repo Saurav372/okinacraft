@@ -163,6 +163,10 @@
     btn.addEventListener('click', () => {
       const src = btn.getAttribute('data-src');
       if (mainImg && src) mainImg.src = src;
+      const vImgInput = document.getElementById('pdp-variant-image');
+      if (vImgInput && src) vImgInput.value = src;
+      const sBarImg = document.getElementById('sticky-bar-image');
+      if (sBarImg && src) sBarImg.src = src;
       document.querySelectorAll('.product-gallery__thumb').forEach((t) => t.classList.remove('active'));
       btn.classList.add('active');
     });
@@ -225,7 +229,11 @@
         pill.addEventListener('click', () => {
           group.querySelectorAll('.variant-pill').forEach((p) => p.classList.remove('active'));
           pill.classList.add('active');
-          selected[pos] = pill.getAttribute('data-value');
+          const val = pill.getAttribute('data-value');
+          selected[pos] = val;
+          if (pos === '1') {
+            switchGalleryColor(val, '');
+          }
           syncVariant();
         });
       });
@@ -244,66 +252,109 @@
             labelVal.textContent = val;
           }
 
-          // Switch gallery image and filter thumbnails for this color
+          // Switch gallery image and reorder thumbnails for this color (never resets size or quantity)
           const directImg = swatch.getAttribute('data-image');
           switchGalleryColor(val, directImg);
 
-          syncVariant();
+          syncVariant(pos);
         });
       });
     });
 
     function switchGalleryColor(colorName, directImg) {
       if (!colorName) return;
-      const lower = colorName.toLowerCase();
-      let firstVisibleThumb = null;
+      const lower = colorName.trim().toLowerCase();
+      const galleryThumbsContainer = document.getElementById('pdp-gallery-thumbs');
+      const stickyBarImg = document.getElementById('sticky-bar-image');
 
-      if (galleryThumbs && galleryThumbs.length > 0) {
-        let hasColorThumbs = false;
-        galleryThumbs.forEach((thumb) => {
-          const tColor = (thumb.getAttribute('data-color') || '').toLowerCase();
-          if (tColor) {
-            hasColorThumbs = true;
-            if (tColor === lower) {
-              thumb.style.display = '';
-              if (!firstVisibleThumb) firstVisibleThumb = thumb;
-            } else {
-              thumb.style.display = 'none';
-              thumb.classList.remove('active');
-            }
+      if (galleryThumbs && galleryThumbs.length > 0 && galleryThumbsContainer) {
+        const sortedThumbs = Array.from(galleryThumbs).sort((a, b) => {
+          return (parseInt(a.getAttribute('data-original-index') || '0', 10)) -
+                 (parseInt(b.getAttribute('data-original-index') || '0', 10));
+        });
+
+        const colorThumbs = [];
+        const generalThumbs = [];
+        const otherThumbs = [];
+
+        sortedThumbs.forEach((thumb) => {
+          const tColor = (thumb.getAttribute('data-color') || '').trim().toLowerCase();
+          if (tColor === lower) {
+            colorThumbs.push(thumb);
+          } else if (tColor === '') {
+            generalThumbs.push(thumb);
+          } else {
+            otherThumbs.push(thumb);
           }
         });
 
-        if (hasColorThumbs && firstVisibleThumb) {
-          galleryThumbs.forEach((t) => t.classList.remove('active'));
-          firstVisibleThumb.classList.add('active');
-          const src = firstVisibleThumb.getAttribute('data-src');
-          if (mainImg && src) {
-            mainImg.src = src;
-          }
-          if (variantImageInput && src) {
-            variantImageInput.value = src;
-          }
+        if (colorThumbs.length > 0) {
+          // Option 2: Selected color images first (in configured order), then General images afterward
+          colorThumbs.forEach((thumb) => {
+            thumb.style.display = '';
+            thumb.classList.remove('active');
+            galleryThumbsContainer.appendChild(thumb);
+          });
+          generalThumbs.forEach((thumb) => {
+            thumb.style.display = '';
+            thumb.classList.remove('active');
+            galleryThumbsContainer.appendChild(thumb);
+          });
+          otherThumbs.forEach((thumb) => {
+            thumb.style.display = 'none';
+            thumb.classList.remove('active');
+            galleryThumbsContainer.appendChild(thumb);
+          });
+
+          const firstThumb = colorThumbs[0];
+          firstThumb.classList.add('active');
+          const src = firstThumb.getAttribute('data-src');
+          if (mainImg && src) mainImg.src = src;
+          if (stickyBarImg && src) stickyBarImg.src = src;
+          if (variantImageInput && src) variantImageInput.value = src;
           return;
         }
+
+        // Selected color has no assigned images: fall back to all product images in configured order
+        sortedThumbs.forEach((thumb) => {
+          thumb.style.display = '';
+          thumb.classList.remove('active');
+          galleryThumbsContainer.appendChild(thumb);
+        });
+        const fallbackThumb = sortedThumbs[0];
+        if (fallbackThumb) {
+          fallbackThumb.classList.add('active');
+          const fallbackSrc = fallbackThumb.getAttribute('data-src');
+          if (mainImg && fallbackSrc) mainImg.src = fallbackSrc;
+          if (stickyBarImg && fallbackSrc) stickyBarImg.src = fallbackSrc;
+          if (variantImageInput && fallbackSrc) variantImageInput.value = fallbackSrc;
+        }
+        return;
       }
 
-      // Fallback: direct image on swatch
+      // Fallback when product has only 1 image (no thumbnail strip)
       if (mainImg && directImg) {
         mainImg.src = directImg;
+      }
+      if (stickyBarImg && directImg) {
+        stickyBarImg.src = directImg;
       }
       if (variantImageInput && (directImg || (mainImg && mainImg.src))) {
         variantImageInput.value = directImg || mainImg.src;
       }
     }
 
-    syncVariant = function() {
-      const match = variants.find((v) => {
+    syncVariant = function(preferredPos) {
+      let match = variants.find((v) => {
         if (selected['1'] && v.option1 !== selected['1']) return false;
         if (selected['2'] && v.option2 !== selected['2']) return false;
         if (selected['3'] && v.option3 !== selected['3']) return false;
         return true;
       });
+      if (!match && preferredPos && selected[preferredPos]) {
+        const key = 'option' + preferredPos;
+        match = variants.find((v) => v[key] === selected[preferredPos]);
+      }
       if (!match) return;
       if (variantIdInput) variantIdInput.value = String(match.id);
       if (variantImageInput && mainImg && mainImg.src) {

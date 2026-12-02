@@ -21,7 +21,7 @@
 
       <?php if (!empty($googleClientId)): ?>
         <!-- Google 1-Click Sign-In Container -->
-        <div style="margin-bottom: 2rem;">
+        <div class="auth-google-wrap" style="margin-bottom: 2rem;">
           <script src="https://accounts.google.com/gsi/client" async defer></script>
           <div id="g_id_onload"
                data-client_id="<?= e($googleClientId) ?>"
@@ -35,7 +35,7 @@
                data-text="signup_with"
                data-size="large"
                data-logo_alignment="left"
-               data-width="100%">
+               data-width="360">
           </div>
         </div>
 

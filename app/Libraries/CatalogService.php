@@ -137,6 +137,13 @@ class CatalogService
                     'tax_amount' => ['type' => 'DECIMAL', 'constraint' => '10,2', 'default' => 0.00],
                 ]);
             }
+
+            $imgFields = $db->getFieldNames('product_images');
+            if ($imgFields && !in_array('variant_value', $imgFields, true)) {
+                $forge->addColumn('product_images', [
+                    'variant_value' => ['type' => 'VARCHAR', 'constraint' => 120, 'null' => true],
+                ]);
+            }
         } catch (\Throwable $e) {
             log_message('error', 'Schema upgrade error: ' . $e->getMessage());
         }
@@ -553,13 +560,15 @@ class CatalogService
             foreach ($images as $img) {
                 $src = trim((string)($img['src'] ?? ''));
                 if ($src === '') continue;
+                $variantValue = trim((string)($img['variant_value'] ?? ''));
                 $db->table('product_images')->insert([
-                    'product_id' => $pid,
-                    'src'        => $src,
-                    'alt'        => (string)($img['alt'] ?? $title),
-                    'width'      => (int)($img['width'] ?? 1000),
-                    'height'     => (int)($img['height'] ?? 1000),
-                    'position'   => $ipos++,
+                    'product_id'    => $pid,
+                    'src'           => $src,
+                    'alt'           => (string)($img['alt'] ?? $title),
+                    'variant_value' => $variantValue !== '' ? $variantValue : null,
+                    'width'         => (int)($img['width'] ?? 1000),
+                    'height'        => (int)($img['height'] ?? 1000),
+                    'position'      => $ipos++,
                 ]);
             }
         }

@@ -181,11 +181,17 @@ class AdminController extends BaseController
 
         $images = [];
         $existingImgs = $request->getPost('existing_images') ?? [];
+        $existingImgVariants = $request->getPost('existing_image_variants') ?? [];
         if (is_array($existingImgs)) {
-            foreach ($existingImgs as $src) {
+            foreach ($existingImgs as $imgIdx => $src) {
                 $src = trim((string)$src);
                 if ($src !== '') {
-                    $images[] = ['src' => $src, 'alt' => (string)$request->getPost('title')];
+                    $vVal = isset($existingImgVariants[$imgIdx]) ? trim((string)$existingImgVariants[$imgIdx]) : '';
+                    $images[] = [
+                        'src'           => $src,
+                        'alt'           => (string)$request->getPost('title'),
+                        'variant_value' => $vVal !== '' ? $vVal : null,
+                    ];
                 }
             }
         }
@@ -196,7 +202,11 @@ class AdminController extends BaseController
                 if ($f && $f->isValid() && !$f->hasMoved()) {
                     $up = handle_ci4_image_upload($f, 'products');
                     if ($up['ok']) {
-                        $images[] = ['src' => $up['path'], 'alt' => (string)$request->getPost('title')];
+                        $images[] = [
+                            'src'           => $up['path'],
+                            'alt'           => (string)$request->getPost('title'),
+                            'variant_value' => null,
+                        ];
                     }
                 }
             }
@@ -272,6 +282,28 @@ class AdminController extends BaseController
         $this->catalog->deleteProduct($id);
         session()->setFlashdata('success', 'Product deleted.');
         return redirect()->to('/admin/products');
+    }
+
+    public function productUploadImage()
+    {
+        $file = $this->request->getFile('image');
+        $up = handle_ci4_image_upload($file, 'products');
+        if (!$up['ok']) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'ok'        => false,
+                'error'     => $up['error'] ?? 'Upload failed.',
+                'csrf_name' => csrf_token(),
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'ok'        => true,
+            'path'      => $up['path'],
+            'url'       => base_url($up['path']),
+            'csrf_name' => csrf_token(),
+            'csrf_hash' => csrf_hash(),
+        ]);
     }
 
     public function collections()
