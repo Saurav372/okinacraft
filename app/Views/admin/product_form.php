@@ -240,7 +240,15 @@ foreach ($variants as $vRow) {
                 </h3>
                 <div class="card-subtitle text-secondary small">Grouped by Color / Option 1 — click any group to expand sizes, stock &amp; pricing</div>
               </div>
-              <div class="d-flex align-items-center gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Sort colors">
+                  <button type="button" class="btn btn-outline-secondary" onclick="sortVariantGroups('az')" title="Sort color groups A to Z">
+                    <i class="ti ti-sort-ascending-letters me-1"></i> A–Z
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary" onclick="sortVariantGroups('za')" title="Sort color groups Z to A">
+                    <i class="ti ti-sort-descending-letters me-1"></i> Z–A
+                  </button>
+                </div>
                 <span class="text-secondary small fw-semibold">Opt 1:</span>
                 <input type="text" name="option1_name" value="<?= e($opt1Name) ?>" class="form-control form-control-sm" style="width: 90px;" placeholder="Color">
                 <span class="text-secondary small fw-semibold">Opt 2:</span>
@@ -256,8 +264,14 @@ foreach ($variants as $vRow) {
                   $rowCount = count($grp['rows']);
                 ?>
                 <div class="border rounded mb-2 bg-white variant-group-card">
-                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 bg-light border-bottom variant-group-header" style="cursor: pointer;" onclick="toggleVariantGroup(this, event)">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-2 py-2 bg-light border-bottom variant-group-header" style="cursor: pointer;" onclick="toggleVariantGroup(this, event)">
                     <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                      <span class="variant-group-drag-handle text-muted px-1" style="cursor: grab;" title="Drag to change color order" onclick="event.stopPropagation()" onmousedown="this.closest('.variant-group-card').setAttribute('draggable','true')">
+                        <i class="ti ti-grip-vertical"></i>
+                      </span>
+                      <span class="badge <?= $gIdx === 0 ? 'bg-dark text-white' : 'bg-secondary-lt' ?> font-monospace variant-group-order-badge" style="font-size: 0.7rem;">
+                        <?= $gIdx === 0 ? '#1 Default' : '#' . ($gIdx + 1) ?>
+                      </span>
                       <span class="variant-group-dot flex-shrink-0" style="width: 14px; height: 14px; border-radius: 50%; background: <?= e($gColorInfo['hex']) ?>; border: 1px solid rgba(0,0,0,0.2);"></span>
                       <input
                         type="text"
@@ -271,6 +285,14 @@ foreach ($variants as $vRow) {
                       <span class="badge bg-secondary-lt font-monospace variant-group-count-badge"><?= $rowCount ?> <?= $rowCount === 1 ? 'size' : 'sizes' ?></span>
                     </div>
                     <div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+                      <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-secondary px-2 py-1" onclick="moveVariantGroup(this, -1)" title="Move Up (earlier on storefront)">
+                          <i class="ti ti-arrow-up"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary px-2 py-1" onclick="moveVariantGroup(this, 1)" title="Move Down (later on storefront)">
+                          <i class="ti ti-arrow-down"></i>
+                        </button>
+                      </div>
                       <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="addSizeRowToGroup(this)" title="Add size to this color">
                         <i class="ti ti-plus me-1"></i> Add Size
                       </button>
@@ -709,14 +731,49 @@ foreach ($variants as $vRow) {
   function refreshVariantGroupCounts() {
     var groups = document.querySelectorAll('#variant-groups-container .variant-group-card');
     var totalRows = 0;
-    groups.forEach(function (g) {
+    groups.forEach(function (g, idx) {
       var cnt = g.querySelectorAll('.variant-row').length;
       totalRows += cnt;
       var badge = g.querySelector('.variant-group-count-badge');
       if (badge) badge.textContent = cnt + (cnt === 1 ? ' size' : ' sizes');
+      var orderBadge = g.querySelector('.variant-group-order-badge');
+      if (orderBadge) {
+        var pos = idx + 1;
+        orderBadge.className = 'badge font-monospace variant-group-order-badge ' + (pos === 1 ? 'bg-dark text-white' : 'bg-secondary-lt');
+        orderBadge.textContent = pos === 1 ? '#1 Default' : '#' + pos;
+      }
     });
     var summary = document.getElementById('variants-group-summary');
     if (summary) summary.textContent = groups.length + ' group(s) · ' + totalRows + ' row(s)';
+  }
+
+  function moveVariantGroup(btn, direction) {
+    var card = btn.closest('.variant-group-card');
+    var container = document.getElementById('variant-groups-container');
+    if (!card || !container) return;
+    if (direction < 0 && card.previousElementSibling) {
+      container.insertBefore(card, card.previousElementSibling);
+    } else if (direction > 0 && card.nextElementSibling) {
+      container.insertBefore(card.nextElementSibling, card);
+    }
+    refreshVariantGroupCounts();
+    syncImageVariantDropdowns();
+  }
+
+  function sortVariantGroups(mode) {
+    var container = document.getElementById('variant-groups-container');
+    if (!container) return;
+    var cards = Array.from(container.querySelectorAll('.variant-group-card'));
+    cards.sort(function (a, b) {
+      var nameA = (a.querySelector('.variant-group-opt1-input')?.value || '').trim().toLowerCase();
+      var nameB = (b.querySelector('.variant-group-opt1-input')?.value || '').trim().toLowerCase();
+      return mode === 'za' ? nameB.localeCompare(nameA) : nameA.localeCompare(nameB);
+    });
+    cards.forEach(function (c) {
+      container.appendChild(c);
+    });
+    refreshVariantGroupCounts();
+    syncImageVariantDropdowns();
   }
 
   function onVariantGroupNameInput(input) {
@@ -807,13 +864,25 @@ foreach ($variants as $vRow) {
     var card = document.createElement('div');
     card.className = 'border rounded mb-2 bg-white variant-group-card';
     card.innerHTML = `
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 bg-light border-bottom variant-group-header" style="cursor: pointer;" onclick="toggleVariantGroup(this, event)">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-2 py-2 bg-light border-bottom variant-group-header" style="cursor: pointer;" onclick="toggleVariantGroup(this, event)">
         <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+          <span class="variant-group-drag-handle text-muted px-1" style="cursor: grab;" title="Drag to change color order" onclick="event.stopPropagation()" onmousedown="this.closest('.variant-group-card').setAttribute('draggable','true')">
+            <i class="ti ti-grip-vertical"></i>
+          </span>
+          <span class="badge bg-secondary-lt font-monospace variant-group-order-badge" style="font-size: 0.7rem;">#</span>
           <span class="variant-group-dot flex-shrink-0" style="width: 14px; height: 14px; border-radius: 50%; background: #cbd5e1; border: 1px solid rgba(0,0,0,0.2);"></span>
           <input type="text" value="" class="form-control form-control-sm fw-semibold variant-group-opt1-input" style="max-width: 190px;" placeholder="New Color Name (e.g. Olive)" onclick="event.stopPropagation()" oninput="onVariantGroupNameInput(this)">
           <span class="badge bg-secondary-lt font-monospace variant-group-count-badge">${sizes.length} ${sizes.length === 1 ? 'size' : 'sizes'}</span>
         </div>
         <div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+          <div class="btn-group btn-group-sm">
+            <button type="button" class="btn btn-outline-secondary px-2 py-1" onclick="moveVariantGroup(this, -1)" title="Move Up (earlier on storefront)">
+              <i class="ti ti-arrow-up"></i>
+            </button>
+            <button type="button" class="btn btn-outline-secondary px-2 py-1" onclick="moveVariantGroup(this, 1)" title="Move Down (later on storefront)">
+              <i class="ti ti-arrow-down"></i>
+            </button>
+          </div>
           <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="addSizeRowToGroup(this)" title="Add size to this color">
             <i class="ti ti-plus me-1"></i> Add Size
           </button>
@@ -1023,6 +1092,49 @@ foreach ($variants as $vRow) {
         syncImageVariantDropdowns();
       }
     });
+
+    // Drag & Drop Reordering for Color Variant Groups (controls storefront swatch order)
+    var varGroupsContainer = document.getElementById('variant-groups-container');
+    var draggedGroupCard = null;
+    if (varGroupsContainer) {
+      varGroupsContainer.addEventListener('dragstart', function (e) {
+        var card = e.target.closest('.variant-group-card');
+        if (!card || card.getAttribute('draggable') !== 'true') return;
+        draggedGroupCard = card;
+        card.style.opacity = '0.55';
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', '');
+        }
+      });
+      varGroupsContainer.addEventListener('dragend', function () {
+        if (draggedGroupCard) {
+          draggedGroupCard.style.opacity = '';
+          draggedGroupCard.removeAttribute('draggable');
+          draggedGroupCard = null;
+        }
+        refreshVariantGroupCounts();
+        syncImageVariantDropdowns();
+      });
+      varGroupsContainer.addEventListener('dragover', function (e) {
+        if (!draggedGroupCard) return;
+        e.preventDefault();
+        var target = e.target.closest('.variant-group-card');
+        if (!target || target === draggedGroupCard) return;
+        var rect = target.getBoundingClientRect();
+        var insertAfter = (e.clientY - rect.top) > (rect.height / 2);
+        if (insertAfter) {
+          varGroupsContainer.insertBefore(draggedGroupCard, target.nextSibling);
+        } else {
+          varGroupsContainer.insertBefore(draggedGroupCard, target);
+        }
+      });
+      document.addEventListener('mouseup', function () {
+        document.querySelectorAll('.variant-group-card[draggable="true"]').forEach(function (c) {
+          if (c !== draggedGroupCard) c.removeAttribute('draggable');
+        });
+      });
+    }
 
     // Drag & Drop Reordering for Product Images
     var imgContainer = document.getElementById('existing-images-container');
