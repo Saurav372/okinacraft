@@ -949,26 +949,39 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 }
 
 .price {
-  font-size: 1.6rem;
-  letter-spacing: -0.01em;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 2.1rem;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+  color: #e83535;
+  line-height: 1.2;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.8rem;
+  gap: 0.6rem;
 }
 
 .price--compare {
   text-decoration: line-through;
   color: var(--color-muted);
   font-size: 1.35rem;
+  font-weight: 500;
 }
 
 .price__pack-note {
-  font-size: 1.35rem;
-  font-weight: 500;
-  color: var(--color-muted);
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+@media screen and (max-width: 749px) {
+  .price {
+    font-size: 1.85rem;
+    gap: 0.5rem;
+  }
+
+  .price__pack-note {
+    font-size: 1.3rem;
+  }
 }
 
 /* ==========================================================================
