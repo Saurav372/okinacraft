@@ -96,7 +96,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   font-family: var(--font-heading-family);
   font-weight: 700;
   color: #0f172a;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.5px;
   line-height: 1.25;
   margin-top: 0;
   word-break: break-word;
@@ -109,7 +109,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 
 @media screen and (min-width: 750px) {
   .h0 { font-size: 5.2rem; }
-  .h1, h1 { font-size: 4rem; }
+  .h1, h1 { font-size: 3.8rem; }
   .h2, h2 { font-size: 2.4rem; }
   .h3, h3 { font-size: 1.8rem; }
 }
@@ -925,7 +925,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 }
 
 .card__heading {
-  font-size: 1.45rem;
+  font-size: 1.55rem;
   line-height: 1.4;
   margin: 0 0 0.6rem;
   font-weight: 600;
@@ -949,7 +949,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 }
 
 .price {
-  font-size: 2.1rem;
+  font-size: 2.2rem;
   letter-spacing: -0.02em;
   font-weight: 800;
   color: #e83535;
@@ -968,7 +968,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 }
 
 .price__pack-note {
-  font-size: 1.45rem;
+  font-size: 1.3rem;
   font-weight: 600;
   color: #0f172a;
 }
@@ -980,7 +980,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   }
 
   .price__pack-note {
-    font-size: 1.3rem;
+    font-size: 1.25rem;
   }
 }
 
@@ -992,7 +992,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 
   .product-grid--2 .card__heading {
     font-size: 1.9rem;
-    line-height: 1.35;
+    line-height: 1.4;
     margin-bottom: 0.7rem;
   }
 
@@ -1002,7 +1002,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   }
 
   .product-grid--2 .price__pack-note {
-    font-size: 1.6rem;
+    font-size: 1.5rem;
   }
 
   .product-grid--2 .price--compare {
@@ -1012,15 +1012,15 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 
 @media screen and (min-width: 990px) {
   .product-grid--3 .card__heading {
-    font-size: 1.65rem;
+    font-size: 1.7rem;
   }
 
   .product-grid--3 .price {
-    font-size: 2.25rem;
+    font-size: 2.3rem;
   }
 
   .product-grid--3 .price__pack-note {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
   }
 
   .product-grid--2 .card__heading {
@@ -1032,7 +1032,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   }
 
   .product-grid--2 .price__pack-note {
-    font-size: 1.7rem;
+    font-size: 1.6rem;
   }
 }
 
@@ -2962,7 +2962,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
 .product-description {
   border-top: 1px solid rgba(0, 0, 0, 0.1);
   padding-top: 2.4rem;
-  font-size: 1.55rem;
+  font-size: 1.5rem;
   line-height: 1.8;
 }
 
