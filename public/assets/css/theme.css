@@ -984,6 +984,58 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   }
 }
 
+/* Larger typography for wider 2-col and 3-col product cards on tablet/desktop */
+@media screen and (min-width: 750px) {
+  .product-grid--2 .card__information {
+    padding-top: 1.6rem;
+  }
+
+  .product-grid--2 .card__heading {
+    font-size: 1.9rem;
+    line-height: 1.35;
+    margin-bottom: 0.7rem;
+  }
+
+  .product-grid--2 .price {
+    font-size: 2.4rem;
+    gap: 0.8rem;
+  }
+
+  .product-grid--2 .price__pack-note {
+    font-size: 1.6rem;
+  }
+
+  .product-grid--2 .price--compare {
+    font-size: 1.55rem;
+  }
+}
+
+@media screen and (min-width: 990px) {
+  .product-grid--3 .card__heading {
+    font-size: 1.65rem;
+  }
+
+  .product-grid--3 .price {
+    font-size: 2.25rem;
+  }
+
+  .product-grid--3 .price__pack-note {
+    font-size: 1.5rem;
+  }
+
+  .product-grid--2 .card__heading {
+    font-size: 2.1rem;
+  }
+
+  .product-grid--2 .price {
+    font-size: 2.6rem;
+  }
+
+  .product-grid--2 .price__pack-note {
+    font-size: 1.7rem;
+  }
+}
+
 /* ==========================================================================
    How to Buy Video Section (Exact Deferred Media Poster + Play Button)
    ========================================================================== */

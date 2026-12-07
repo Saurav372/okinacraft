@@ -249,13 +249,13 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
           <div class="footer-trust-item">
             <div class="footer-trust-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                <path d="m9 12 2 2 4-4"/>
+                <circle cx="12" cy="8" r="6"/>
+                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>
               </svg>
             </div>
             <div>
-              <div class="footer-trust-title">Secure Payments</div>
-              <div class="footer-trust-desc">100% Encrypted &amp; Safe Checkout</div>
+              <div class="footer-trust-title">Premium Materials</div>
+              <div class="footer-trust-desc">Quality Fabrics &amp; Printing</div>
             </div>
           </div>
 
@@ -290,13 +290,13 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
           <div class="footer-trust-item">
             <div class="footer-trust-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="8" r="6"/>
-                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
               </svg>
             </div>
             <div>
-              <div class="footer-trust-title">Premium Materials</div>
-              <div class="footer-trust-desc">Quality Fabrics &amp; Printing</div>
+              <div class="footer-trust-title">Secure Payments</div>
+              <div class="footer-trust-desc">100% Encrypted &amp; Safe Checkout</div>
             </div>
           </div>
         </div>
