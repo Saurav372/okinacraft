@@ -69,7 +69,7 @@ $currentHandle = $collection['handle'] ?? 'all';
     <?php else: ?>
       <ul class="product-grid product-grid--4" role="list" style="margin-bottom: 4rem;">
         <?php foreach ($products as $product): ?>
-          <?= view('store/partials/product_card', ['product' => $product, 'cardShape' => $cardShape]) ?>
+          <?= view('store/partials/product_card', ['product' => $product, 'cardShape' => $cardShape, 'hideDiscountBadge' => ($currentHandle === 'all')]) ?>
         <?php endforeach; ?>
       </ul>
     <?php endif; ?>

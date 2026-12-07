@@ -18,6 +18,7 @@ $mrpUnit = !empty($product['compare_at_price']) ? (float)$product['compare_at_pr
 $discountPct = ($mrpUnit > $sellingUnit && $mrpUnit > 0)
   ? (int)round((($mrpUnit - $sellingUnit) / $mrpUnit) * 100)
   : 0;
+$showDiscountBadge = empty($hideDiscountBadge);
 ?>
 <li class="grid__item">
   <div class="card-wrapper">
@@ -40,7 +41,7 @@ $discountPct = ($mrpUnit > $sellingUnit && $mrpUnit > 0)
           >
         <?php endif; ?>
       </div>
-      <?php if ($discountPct > 0): ?>
+      <?php if ($showDiscountBadge && $discountPct > 0): ?>
         <span class="card__discount-badge"><?= $discountPct ?>% OFF</span>
       <?php endif; ?>
       <?php if ($isSoldOut): ?>
