@@ -87,8 +87,11 @@ foreach ($variants as $vRow) {
             </div>
             <div class="card-body">
               <div class="mb-3">
-                <label class="form-label fw-semibold" for="title">Product Title <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="title" name="title" required value="<?= e($product['title'] ?? '') ?>" placeholder="e.g. Customized Anime Oversized T-Shirt">
+                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+                  <label class="form-label fw-semibold mb-0" for="title">Product Title <span class="text-danger">*</span></label>
+                  <small class="text-muted">Tip: Text after <code>|</code> is hidden on listing cards and shown only on the product page.</small>
+                </div>
+                <input type="text" class="form-control" id="title" name="title" required value="<?= e($product['title'] ?? '') ?>" placeholder="e.g. Customized Oversized T-Shirt 240 GSM | Order Logo Printed Tees | Okina Craft">
               </div>
 
               <div class="row g-3 mb-3">

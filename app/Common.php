@@ -35,14 +35,17 @@ if (!function_exists('money_clean_inr')) {
 
 if (!function_exists('product_short_title')) {
     /**
-     * Strip repetitive storefront listing suffixes (e.g. "| Order Logo Printed Tees | Okina Craft")
-     * for compact grid cards while keeping the full title on single product pages.
+     * Keep only the text before the first "|" for compact listing cards,
+     * while keeping the full title on single product pages.
      */
     function product_short_title(string $title): string
     {
-        $clean = preg_replace('/\s*\|\s*(?:Order\s+Logo\s+Printed[^|]*|Okina\s+Craft)\b.*$/i', '', $title);
-        $clean = trim((string)($clean ?? $title));
-        return $clean !== '' ? $clean : $title;
+        $pipePos = strpos($title, '|');
+        if ($pipePos === false) {
+            return trim($title);
+        }
+        $short = trim(substr($title, 0, $pipePos));
+        return $short !== '' ? $short : trim($title);
     }
 }
 
