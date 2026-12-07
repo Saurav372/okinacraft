@@ -146,19 +146,19 @@ foreach ($variants as $vRow) {
                       $badgeText = $posNum === 1 ? '#1 Featured' : ($posNum === 2 ? '#2 Hover' : '#' . $posNum);
                       $badgeCls = $posNum === 1 ? 'bg-dark text-white' : ($posNum === 2 ? 'bg-blue-lt text-blue' : 'bg-secondary-lt');
                     ?>
-                    <div class="col-6 col-sm-4 col-md-3 existing-image-item" draggable="true">
-                      <div class="card p-2 position-relative shadow-none border h-100" style="cursor: grab;">
+                    <div class="col-6 col-sm-3 col-md-2 existing-image-item" draggable="true">
+                      <div class="card p-1 position-relative shadow-none border h-100" style="cursor: grab;">
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                          <span class="badge <?= $badgeCls ?> img-order-badge" style="font-size: 0.7rem;"><?= $badgeText ?></span>
-                          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 24px; height: 24px;" onclick="removeImageCard(this)" title="Remove image">
-                            <i class="ti ti-x" style="font-size: 0.85rem;"></i>
+                          <span class="badge <?= $badgeCls ?> img-order-badge" style="font-size: 0.65rem;"><?= $badgeText ?></span>
+                          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 20px; height: 20px;" onclick="removeImageCard(this)" title="Remove image">
+                            <i class="ti ti-x" style="font-size: 0.75rem;"></i>
                           </button>
                         </div>
-                        <div class="bg-white rounded border mb-2 d-flex align-items-center justify-content-center" style="aspect-ratio: 1 / 1; overflow: hidden;">
+                        <div class="bg-white rounded border mb-1 d-flex align-items-center justify-content-center" style="height: 76px; overflow: hidden;">
                           <img src="<?= base_url($im['src']) ?>" style="width: 100%; height: 100%; object-fit: contain;" alt="">
                         </div>
                         <input type="hidden" name="existing_images[]" value="<?= e($im['src']) ?>">
-                        <select name="existing_image_variants[]" class="form-select form-select-sm image-variant-select mb-2" title="Assign image to Color / Variant">
+                        <select name="existing_image_variants[]" class="form-select form-select-sm image-variant-select mb-1" style="font-size: 0.75rem; padding-top: 0.18rem; padding-bottom: 0.18rem;" title="Assign image to Color / Variant">
                           <option value="" <?= $savedVar === '' ? 'selected' : '' ?>>All / General</option>
                           <?php foreach ($cardOpts as $optVal): ?>
                             <option value="<?= e($optVal) ?>" <?= strcasecmp($savedVar, $optVal) === 0 ? 'selected' : '' ?>><?= e($optVal) ?></option>
@@ -591,22 +591,22 @@ foreach ($variants as $vRow) {
 
   function createImageCard(src, url, defaultVariant) {
     var col = document.createElement('div');
-    col.className = 'col-6 col-sm-4 col-md-3 existing-image-item';
+    col.className = 'col-6 col-sm-3 col-md-2 existing-image-item';
     col.setAttribute('draggable', 'true');
 
     col.innerHTML = `
-      <div class="card p-2 position-relative shadow-none border h-100" style="cursor: grab;">
+      <div class="card p-1 position-relative shadow-none border h-100" style="cursor: grab;">
         <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="badge bg-secondary-lt img-order-badge" style="font-size: 0.7rem;">#</span>
-          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 24px; height: 24px;" onclick="removeImageCard(this)" title="Remove image">
-            <i class="ti ti-x" style="font-size: 0.85rem;"></i>
+          <span class="badge bg-secondary-lt img-order-badge" style="font-size: 0.65rem;">#</span>
+          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 20px; height: 20px;" onclick="removeImageCard(this)" title="Remove image">
+            <i class="ti ti-x" style="font-size: 0.75rem;"></i>
           </button>
         </div>
-        <div class="bg-white rounded border mb-2 d-flex align-items-center justify-content-center" style="aspect-ratio: 1 / 1; overflow: hidden;">
+        <div class="bg-white rounded border mb-1 d-flex align-items-center justify-content-center" style="height: 76px; overflow: hidden;">
           <img src="" style="width: 100%; height: 100%; object-fit: contain;" alt="">
         </div>
         <input type="hidden" name="existing_images[]" value="">
-        <select name="existing_image_variants[]" class="form-select form-select-sm image-variant-select mb-2" title="Assign image to Color / Variant"></select>
+        <select name="existing_image_variants[]" class="form-select form-select-sm image-variant-select mb-1" style="font-size: 0.75rem; padding-top: 0.18rem; padding-bottom: 0.18rem;" title="Assign image to Color / Variant"></select>
         <div class="btn-group btn-group-sm w-100 mt-auto">
           <button type="button" class="btn btn-outline-secondary py-0" onclick="moveImageCard(this, -1)" title="Move Left / Earlier">
             <i class="ti ti-arrow-left"></i>
