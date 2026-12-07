@@ -201,12 +201,44 @@ foreach ($variants as $vRow) {
             </div>
           </div>
 
-          <!-- Variants & Pricing Matrix Card -->
+          <!-- Variants & Pricing Matrix Card (Grouped by Option 1 / Color) -->
+          <?php
+            $variantGroups = [];
+            $groupIndexMap = [];
+            $knownSizes = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 'FREE SIZE', 'STANDARD'];
+            foreach ($variants as $v) {
+                $rawOpt1 = trim((string)($v['option1'] ?? $v['title'] ?? ''));
+                $rawOpt2 = trim((string)($v['option2'] ?? ''));
+                if ($rawOpt2 === '' && in_array(strtoupper($rawOpt1), $knownSizes, true)) {
+                    $rawOpt2 = $rawOpt1;
+                    $rawOpt1 = '';
+                }
+                $gKey = strtolower($rawOpt1);
+                if (!isset($groupIndexMap[$gKey])) {
+                    $groupIndexMap[$gKey] = count($variantGroups);
+                    $variantGroups[] = [
+                        'opt1' => $rawOpt1,
+                        'rows' => [],
+                    ];
+                }
+                $variantGroups[$groupIndexMap[$gKey]]['rows'][] = [
+                    'opt1'          => $rawOpt1,
+                    'opt2'          => $rawOpt2,
+                    'price'         => (string)($v['price'] ?? '0'),
+                    'sku'           => (string)($v['sku'] ?? ''),
+                    'inventory_qty' => (int)($v['inventory_qty'] ?? 50),
+                    'available'     => !empty($v['available']) ? 1 : 0,
+                ];
+            }
+          ?>
           <div class="card border-0 shadow-sm mb-3">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 bg-transparent py-3">
               <div>
-                <h3 class="card-title fw-bold mb-0">Variants & Options</h3>
-                <div class="card-subtitle text-secondary small">Color, size, pricing, and stock quantity</div>
+                <h3 class="card-title fw-bold mb-0">
+                  Variants & Options
+                  <span class="badge bg-secondary-lt ms-1 font-monospace" id="variants-group-summary"><?= count($variantGroups) ?> group(s) · <?= count($variants) ?> row(s)</span>
+                </h3>
+                <div class="card-subtitle text-secondary small">Grouped by Color / Option 1 — click any group to expand sizes, stock &amp; pricing</div>
               </div>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small fw-semibold">Opt 1:</span>
@@ -215,68 +247,99 @@ foreach ($variants as $vRow) {
                 <input type="text" name="option2_name" value="<?= e($opt2Name) ?>" class="form-control form-control-sm" style="width: 90px;" placeholder="Size">
               </div>
             </div>
-            <div class="table-responsive">
-              <table class="table table-vcenter card-table" id="variants-table">
-                <thead>
-                  <tr>
-                    <th>Option 1 (Color)</th>
-                    <th>Option 2 (Size)</th>
-                    <th style="width: 130px;">Price (₹)</th>
-                    <th style="width: 140px;">SKU</th>
-                    <th style="width: 100px;">Stock</th>
-                    <th style="width: 80px;">Avail</th>
-                    <th class="w-1"></th>
-                  </tr>
-                </thead>
-                <tbody id="variants-tbody">
-                  <?php foreach ($variants as $idx => $v): ?>
-                    <?php
-                      $rawOpt1 = (string)($v['option1'] ?? $v['title'] ?? '');
-                      $rawOpt2 = (string)($v['option2'] ?? '');
-                      $knownSizes = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 'FREE SIZE', 'STANDARD'];
-                      if ($rawOpt2 === '' && in_array(strtoupper(trim($rawOpt1)), $knownSizes, true)) {
-                          $rawOpt2 = $rawOpt1;
-                          $rawOpt1 = '';
-                      }
-                    ?>
-                    <tr class="variant-row">
-                      <td>
-                        <input type="text" name="variant_opt1[]" value="<?= e($rawOpt1) ?>" class="form-control form-control-sm" placeholder="e.g. Beige, Maroon, Black">
-                      </td>
-                      <td>
-                        <input type="text" name="variant_opt2[]" value="<?= e($rawOpt2) ?>" class="form-control form-control-sm" placeholder="e.g. S, M, L, XL (optional)">
-                      </td>
-                      <td>
-                        <div class="input-group input-group-sm">
-                          <span class="input-group-text">₹</span>
-                          <input type="number" step="0.01" min="0" name="variant_price[]" value="<?= e((string)($v['price'] ?? '0')) ?>" class="form-control">
-                        </div>
-                      </td>
-                      <td>
-                        <input type="text" name="variant_sku[]" value="<?= e($v['sku'] ?? '') ?>" class="form-control form-control-sm" placeholder="SKU-123">
-                      </td>
-                      <td>
-                        <input type="number" min="0" name="variant_qty[]" value="<?= (int)($v['inventory_qty'] ?? 50) ?>" class="form-control form-control-sm">
-                      </td>
-                      <td>
-                        <label class="form-check form-switch m-0">
-                          <input type="hidden" name="variant_available[]" class="variant-available-val" value="<?= !empty($v['available']) ? '1' : '0' ?>">
-                          <input type="checkbox" class="form-check-input variant-available-toggle" <?= !empty($v['available']) ? 'checked' : '' ?> onchange="this.previousElementSibling.value = this.checked ? '1' : '0';">
-                        </label>
-                      </td>
-                      <td>
-                        <button type="button" class="btn btn-sm btn-icon btn-outline-danger" onclick="removeVariantRow(this)" title="Remove Variant">
-                          <i class="ti ti-trash"></i>
-                        </button>
-                      </td>
-                    </tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
+
+            <div class="card-body p-2" id="variant-groups-container">
+              <?php foreach ($variantGroups as $gIdx => $grp): ?>
+                <?php
+                  $isOpen = ($gIdx === 0);
+                  $gColorInfo = $grp['opt1'] !== '' ? color_hex_by_name($grp['opt1']) : ['hex' => '#e2e8f0', 'light' => true];
+                  $rowCount = count($grp['rows']);
+                ?>
+                <div class="border rounded mb-2 bg-white variant-group-card">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 bg-light border-bottom variant-group-header" style="cursor: pointer;" onclick="toggleVariantGroup(this, event)">
+                    <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                      <span class="variant-group-dot flex-shrink-0" style="width: 14px; height: 14px; border-radius: 50%; background: <?= e($gColorInfo['hex']) ?>; border: 1px solid rgba(0,0,0,0.2);"></span>
+                      <input
+                        type="text"
+                        value="<?= e($grp['opt1']) ?>"
+                        class="form-control form-control-sm fw-semibold variant-group-opt1-input"
+                        style="max-width: 190px;"
+                        placeholder="Color / Option 1 (or leave blank)"
+                        onclick="event.stopPropagation()"
+                        oninput="onVariantGroupNameInput(this)"
+                      >
+                      <span class="badge bg-secondary-lt font-monospace variant-group-count-badge"><?= $rowCount ?> <?= $rowCount === 1 ? 'size' : 'sizes' ?></span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+                      <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="addSizeRowToGroup(this)" title="Add size to this color">
+                        <i class="ti ti-plus me-1"></i> Add Size
+                      </button>
+                      <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 28px; height: 28px;" onclick="removeVariantGroup(this)" title="Delete this color group">
+                        <i class="ti ti-trash"></i>
+                      </button>
+                      <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon variant-group-chevron-btn" style="width: 28px; height: 28px;" onclick="toggleVariantGroup(this.closest('.variant-group-header'))" aria-label="Toggle group">
+                        <i class="ti <?= $isOpen ? 'ti-chevron-down' : 'ti-chevron-right' ?>"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="table-responsive variant-group-body" style="<?= $isOpen ? '' : 'display:none;' ?>">
+                    <table class="table table-sm table-vcenter card-table mb-0">
+                      <thead>
+                        <tr>
+                          <th>Option 2 (Size)</th>
+                          <th style="width: 130px;">Price (₹)</th>
+                          <th style="width: 140px;">SKU</th>
+                          <th style="width: 95px;">Stock</th>
+                          <th style="width: 70px;">Avail</th>
+                          <th class="w-1"></th>
+                        </tr>
+                      </thead>
+                      <tbody class="variant-group-tbody">
+                        <?php foreach ($grp['rows'] as $row): ?>
+                          <tr class="variant-row">
+                            <td>
+                              <input type="hidden" name="variant_opt1[]" class="variant-row-opt1" value="<?= e($row['opt1']) ?>">
+                              <input type="text" name="variant_opt2[]" value="<?= e($row['opt2']) ?>" class="form-control form-control-sm" placeholder="e.g. S, M, L, XL (optional)">
+                            </td>
+                            <td>
+                              <div class="input-group input-group-sm">
+                                <span class="input-group-text">₹</span>
+                                <input type="number" step="0.01" min="0" name="variant_price[]" value="<?= e($row['price']) ?>" class="form-control">
+                              </div>
+                            </td>
+                            <td>
+                              <input type="text" name="variant_sku[]" value="<?= e($row['sku']) ?>" class="form-control form-control-sm" placeholder="SKU-123">
+                            </td>
+                            <td>
+                              <input type="number" min="0" name="variant_qty[]" value="<?= (int)$row['inventory_qty'] ?>" class="form-control form-control-sm">
+                            </td>
+                            <td>
+                              <label class="form-check form-switch m-0">
+                                <input type="hidden" name="variant_available[]" class="variant-available-val" value="<?= $row['available'] ? '1' : '0' ?>">
+                                <input type="checkbox" class="form-check-input variant-available-toggle" <?= $row['available'] ? 'checked' : '' ?> onchange="this.previousElementSibling.value = this.checked ? '1' : '0';">
+                              </label>
+                            </td>
+                            <td>
+                              <button type="button" class="btn btn-sm btn-icon btn-outline-danger" onclick="removeVariantRow(this)" title="Remove Size">
+                                <i class="ti ti-trash"></i>
+                              </button>
+                            </td>
+                          </tr>
+                        <?php endforeach; ?>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              <?php endforeach; ?>
             </div>
-            <div class="card-footer bg-transparent py-2">
-              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addVariantRow()">
-                <i class="ti ti-plus me-1"></i> Add Another Variant Row
+
+            <div class="card-footer d-flex flex-wrap gap-2 bg-transparent py-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addVariantGroup(false)">
+                <i class="ti ti-plus me-1"></i> Add Color Group
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-primary" onclick="addVariantGroup(true)">
+                <i class="ti ti-shirt me-1"></i> Add Color with S–2XL Sizes
               </button>
             </div>
           </div>
@@ -629,32 +692,65 @@ foreach ($variants as $vRow) {
     return col;
   }
 
-  function removeVariantRow(btn) {
-    var rows = document.querySelectorAll('#variants-tbody .variant-row');
-    if (rows.length <= 1) {
-      alert('A product must have at least one variant/option row.');
-      return;
+  function toggleVariantGroup(headerEl, ev) {
+    if (ev && ev.target && ev.target.closest('input, button, select')) return;
+    var card = headerEl.closest('.variant-group-card');
+    if (!card) return;
+    var body = card.querySelector('.variant-group-body');
+    var icon = card.querySelector('.variant-group-chevron-btn i');
+    if (!body) return;
+    var isHidden = body.style.display === 'none';
+    body.style.display = isHidden ? '' : 'none';
+    if (icon) {
+      icon.className = isHidden ? 'ti ti-chevron-down' : 'ti ti-chevron-right';
     }
-    btn.closest('.variant-row').remove();
+  }
+
+  function refreshVariantGroupCounts() {
+    var groups = document.querySelectorAll('#variant-groups-container .variant-group-card');
+    var totalRows = 0;
+    groups.forEach(function (g) {
+      var cnt = g.querySelectorAll('.variant-row').length;
+      totalRows += cnt;
+      var badge = g.querySelector('.variant-group-count-badge');
+      if (badge) badge.textContent = cnt + (cnt === 1 ? ' size' : ' sizes');
+    });
+    var summary = document.getElementById('variants-group-summary');
+    if (summary) summary.textContent = groups.length + ' group(s) · ' + totalRows + ' row(s)';
+  }
+
+  function onVariantGroupNameInput(input) {
+    var card = input.closest('.variant-group-card');
+    if (!card) return;
+    var newVal = input.value;
+    card.querySelectorAll('.variant-row-opt1').forEach(function (hiddenInp) {
+      hiddenInp.value = newVal;
+    });
+    var dot = card.querySelector('.variant-group-dot');
+    if (dot) {
+      var probe = document.createElement('span');
+      probe.style.color = newVal.trim().toLowerCase().replace(/\s+/g, '');
+      dot.style.background = probe.style.color || '#cbd5e1';
+    }
     syncImageVariantDropdowns();
   }
 
-  function addVariantRow() {
-    var tbody = document.getElementById('variants-tbody');
-    var idx = tbody.querySelectorAll('.variant-row').length;
-    var basePrice = document.getElementById('price').value || '0.00';
+  function createVariantRowElement(opt1Val, opt2Val) {
+    var basePrice = document.getElementById('price') ? (document.getElementById('price').value || '0.00') : '0.00';
     var tr = document.createElement('tr');
     tr.className = 'variant-row';
     tr.innerHTML = `
-      <td><input type="text" name="variant_opt1[]" value="" class="form-control form-control-sm" placeholder="e.g. Color"></td>
-      <td><input type="text" name="variant_opt2[]" value="" class="form-control form-control-sm" placeholder="e.g. Size"></td>
+      <td>
+        <input type="hidden" name="variant_opt1[]" class="variant-row-opt1" value="">
+        <input type="text" name="variant_opt2[]" value="" class="form-control form-control-sm" placeholder="e.g. S, M, L, XL (optional)">
+      </td>
       <td>
         <div class="input-group input-group-sm">
           <span class="input-group-text">₹</span>
-          <input type="number" step="0.01" min="0" name="variant_price[]" value="${basePrice}" class="form-control">
+          <input type="number" step="0.01" min="0" name="variant_price[]" value="" class="form-control">
         </div>
       </td>
-      <td><input type="text" name="variant_sku[]" value="" class="form-control form-control-sm" placeholder="SKU"></td>
+      <td><input type="text" name="variant_sku[]" value="" class="form-control form-control-sm" placeholder="SKU-123"></td>
       <td><input type="number" min="0" name="variant_qty[]" value="50" class="form-control form-control-sm"></td>
       <td>
         <label class="form-check form-switch m-0">
@@ -663,12 +759,111 @@ foreach ($variants as $vRow) {
         </label>
       </td>
       <td>
-        <button type="button" class="btn btn-sm btn-icon btn-outline-danger" onclick="removeVariantRow(this)" title="Remove Variant">
+        <button type="button" class="btn btn-sm btn-icon btn-outline-danger" onclick="removeVariantRow(this)" title="Remove Size">
           <i class="ti ti-trash"></i>
         </button>
       </td>
     `;
-    tbody.appendChild(tr);
+    tr.querySelector('.variant-row-opt1').value = opt1Val || '';
+    tr.querySelector('input[name="variant_opt2[]"]').value = opt2Val || '';
+    tr.querySelector('input[name="variant_price[]"]').value = basePrice;
+    return tr;
+  }
+
+  function addSizeRowToGroup(btn) {
+    var card = btn.closest('.variant-group-card');
+    if (!card) return;
+    var tbody = card.querySelector('.variant-group-tbody');
+    var groupInput = card.querySelector('.variant-group-opt1-input');
+    var opt1Val = groupInput ? groupInput.value : '';
+    var body = card.querySelector('.variant-group-body');
+    var icon = card.querySelector('.variant-group-chevron-btn i');
+    if (body && body.style.display === 'none') {
+      body.style.display = '';
+      if (icon) icon.className = 'ti ti-chevron-down';
+    }
+    if (tbody) {
+      tbody.appendChild(createVariantRowElement(opt1Val, ''));
+    }
+    refreshVariantGroupCounts();
+  }
+
+  function removeVariantGroup(btn) {
+    var groups = document.querySelectorAll('#variant-groups-container .variant-group-card');
+    if (groups.length <= 1) {
+      alert('A product must have at least one variant group.');
+      return;
+    }
+    var card = btn.closest('.variant-group-card');
+    if (card) card.remove();
+    refreshVariantGroupCounts();
+    syncImageVariantDropdowns();
+  }
+
+  function addVariantGroup(withStandardSizes) {
+    var container = document.getElementById('variant-groups-container');
+    if (!container) return;
+    var sizes = withStandardSizes ? ['S', 'M', 'L', 'XL', '2XL'] : [''];
+    var card = document.createElement('div');
+    card.className = 'border rounded mb-2 bg-white variant-group-card';
+    card.innerHTML = `
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 bg-light border-bottom variant-group-header" style="cursor: pointer;" onclick="toggleVariantGroup(this, event)">
+        <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+          <span class="variant-group-dot flex-shrink-0" style="width: 14px; height: 14px; border-radius: 50%; background: #cbd5e1; border: 1px solid rgba(0,0,0,0.2);"></span>
+          <input type="text" value="" class="form-control form-control-sm fw-semibold variant-group-opt1-input" style="max-width: 190px;" placeholder="New Color Name (e.g. Olive)" onclick="event.stopPropagation()" oninput="onVariantGroupNameInput(this)">
+          <span class="badge bg-secondary-lt font-monospace variant-group-count-badge">${sizes.length} ${sizes.length === 1 ? 'size' : 'sizes'}</span>
+        </div>
+        <div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+          <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="addSizeRowToGroup(this)" title="Add size to this color">
+            <i class="ti ti-plus me-1"></i> Add Size
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-danger btn-icon" style="width: 28px; height: 28px;" onclick="removeVariantGroup(this)" title="Delete this color group">
+            <i class="ti ti-trash"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon variant-group-chevron-btn" style="width: 28px; height: 28px;" onclick="toggleVariantGroup(this.closest('.variant-group-header'))" aria-label="Toggle group">
+            <i class="ti ti-chevron-down"></i>
+          </button>
+        </div>
+      </div>
+      <div class="table-responsive variant-group-body">
+        <table class="table table-sm table-vcenter card-table mb-0">
+          <thead>
+            <tr>
+              <th>Option 2 (Size)</th>
+              <th style="width: 130px;">Price (₹)</th>
+              <th style="width: 140px;">SKU</th>
+              <th style="width: 95px;">Stock</th>
+              <th style="width: 70px;">Avail</th>
+              <th class="w-1"></th>
+            </tr>
+          </thead>
+          <tbody class="variant-group-tbody"></tbody>
+        </table>
+      </div>
+    `;
+    var tbody = card.querySelector('.variant-group-tbody');
+    sizes.forEach(function (sz) {
+      tbody.appendChild(createVariantRowElement('', sz));
+    });
+    container.appendChild(card);
+    refreshVariantGroupCounts();
+    var nameInp = card.querySelector('.variant-group-opt1-input');
+    if (nameInp) nameInp.focus();
+  }
+
+  function removeVariantRow(btn) {
+    var allRows = document.querySelectorAll('#variant-groups-container .variant-row');
+    if (allRows.length <= 1) {
+      alert('A product must have at least one variant/option row.');
+      return;
+    }
+    var card = btn.closest('.variant-group-card');
+    btn.closest('.variant-row').remove();
+    if (card && card.querySelectorAll('.variant-row').length === 0) {
+      card.remove();
+    }
+    refreshVariantGroupCounts();
+    syncImageVariantDropdowns();
   }
 
   // Tiered Bulk Pricing Admin Logic
