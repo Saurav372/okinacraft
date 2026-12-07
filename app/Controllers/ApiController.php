@@ -29,7 +29,7 @@ class ApiController extends BaseController
             $out[] = [
                 'id'        => (int)$p['id'],
                 'handle'    => $p['handle'],
-                'title'     => $p['title'],
+                'title'     => product_short_title((string)$p['title']),
                 'price'     => money_format_inr($p['price']),
                 'available' => (bool)$p['available'],
                 'image'     => $p['featured_image'] ? base_url($p['featured_image']) : '',

@@ -40,8 +40,8 @@
 
             <div style="padding: 1.8rem; display: flex; flex-direction: column; flex: 1;">
               <h2 style="font-size: 1.5rem; font-weight: 600; margin: 0 0 0.8rem; line-height: 1.4;">
-                <a href="<?= base_url('/products/' . e($prod['handle'])) ?>" style="color: #000; text-decoration: none;">
-                  <?= e($prod['title']) ?>
+                <a href="<?= base_url('/products/' . e($prod['handle'])) ?>" title="<?= e($prod['title']) ?>" style="color: #000; text-decoration: none;">
+                  <?= e(product_short_title($prod['title'])) ?>
                 </a>
               </h2>
 

@@ -53,7 +53,7 @@ $productUrl = base_url('/products/' . $product['handle']);
 
     <div class="card__information">
       <h3 class="card__heading">
-        <a href="<?= e($productUrl) ?>"><?= e($product['title']) ?></a>
+        <a href="<?= e($productUrl) ?>" title="<?= e($product['title']) ?>"><?= e(product_short_title($product['title'])) ?></a>
       </h3>
       <div class="price">
         <?php if (!empty($product['enable_bulk_pricing']) && !empty($product['min_bulk_price']) && (float)$product['min_bulk_price'] < (float)$product['max_bulk_price']): ?>

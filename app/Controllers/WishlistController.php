@@ -129,6 +129,11 @@ class WishlistController extends BaseController
             ->get()
             ->getResultArray();
 
+        foreach ($products as &$p) {
+            $p['title'] = product_short_title((string)($p['title'] ?? ''));
+        }
+        unset($p);
+
         return $this->response->setJSON(['ok' => true, 'products' => $products]);
     }
 }

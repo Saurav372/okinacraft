@@ -33,6 +33,19 @@ if (!function_exists('money_clean_inr')) {
     }
 }
 
+if (!function_exists('product_short_title')) {
+    /**
+     * Strip repetitive storefront listing suffixes (e.g. "| Order Logo Printed Tees | Okina Craft")
+     * for compact grid cards while keeping the full title on single product pages.
+     */
+    function product_short_title(string $title): string
+    {
+        $clean = preg_replace('/\s*\|\s*(?:Order\s+Logo\s+Printed[^|]*|Okina\s+Craft)\b.*$/i', '', $title);
+        $clean = trim((string)($clean ?? $title));
+        return $clean !== '' ? $clean : $title;
+    }
+}
+
 if (!function_exists('order_is_tax_inclusive')) {
     /**
      * Return true when an order's grand total already includes GST (subtotal + shipping),
