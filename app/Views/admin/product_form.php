@@ -154,7 +154,7 @@ foreach ($variants as $vRow) {
                             <i class="ti ti-x" style="font-size: 0.75rem;"></i>
                           </button>
                         </div>
-                        <div class="bg-white rounded border mb-1 d-flex align-items-center justify-content-center" style="height: 76px; overflow: hidden;">
+                        <div class="bg-white rounded border mb-1 d-flex align-items-center justify-content-center" style="aspect-ratio: 1 / 1; overflow: hidden;">
                           <img src="<?= base_url($im['src']) ?>" style="width: 100%; height: 100%; object-fit: contain;" alt="">
                         </div>
                         <input type="hidden" name="existing_images[]" value="<?= e($im['src']) ?>">
@@ -602,7 +602,7 @@ foreach ($variants as $vRow) {
             <i class="ti ti-x" style="font-size: 0.75rem;"></i>
           </button>
         </div>
-        <div class="bg-white rounded border mb-1 d-flex align-items-center justify-content-center" style="height: 76px; overflow: hidden;">
+        <div class="bg-white rounded border mb-1 d-flex align-items-center justify-content-center" style="aspect-ratio: 1 / 1; overflow: hidden;">
           <img src="" style="width: 100%; height: 100%; object-fit: contain;" alt="">
         </div>
         <input type="hidden" name="existing_images[]" value="">
