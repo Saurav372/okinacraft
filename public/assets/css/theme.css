@@ -965,6 +965,12 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   font-size: 1.35rem;
 }
 
+.price__pack-note {
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
 /* ==========================================================================
    How to Buy Video Section (Exact Deferred Media Poster + Play Button)
    ========================================================================== */

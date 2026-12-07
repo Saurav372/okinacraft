@@ -55,14 +55,26 @@ $productUrl = base_url('/products/' . $product['handle']);
       <h3 class="card__heading">
         <a href="<?= e($productUrl) ?>" title="<?= e($product['title']) ?>"><?= e(product_short_title($product['title'])) ?></a>
       </h3>
+      <?php
+        $hasBulkTiers = !empty($product['enable_bulk_pricing']) && !empty($product['bulk_tiers']);
+        $firstTier = $hasBulkTiers ? $product['bulk_tiers'][0] : null;
+        $defaultPackQty = $firstTier ? max(1, (int)($firstTier['min_qty'] ?? 1)) : 1;
+        $firstTierUnit = $firstTier ? (float)($firstTier['unit_price'] ?? $product['price']) : (float)$product['price'];
+      ?>
       <div class="price">
-        <?php if (!empty($product['enable_bulk_pricing']) && !empty($product['min_bulk_price']) && (float)$product['min_bulk_price'] < (float)$product['max_bulk_price']): ?>
+        <?php if ($hasBulkTiers && $defaultPackQty >= 2): ?>
+          <span><?= e(money_clean_inr($firstTierUnit * $defaultPackQty)) ?></span>
+          <span class="price__pack-note">for <?= $defaultPackQty ?> pcs</span>
+        <?php elseif ($hasBulkTiers && !empty($product['min_bulk_price']) && (float)$product['min_bulk_price'] < (float)$product['max_bulk_price']): ?>
           <span><?= e(money_clean_inr($product['min_bulk_price'])) ?> &ndash; <?= e(money_clean_inr($product['max_bulk_price'])) ?></span>
+          <?php if (!empty($product['compare_at_price']) && (float)$product['compare_at_price'] > (float)$product['price']): ?>
+            <span class="price--compare"><?= e(money_clean_inr($product['compare_at_price'])) ?></span>
+          <?php endif; ?>
         <?php else: ?>
           <span><?= e(money_clean_inr($product['price'])) ?></span>
-        <?php endif; ?>
-        <?php if (!empty($product['compare_at_price']) && (float)$product['compare_at_price'] > (float)$product['price']): ?>
-          <span class="price--compare"><?= e(money_clean_inr($product['compare_at_price'])) ?></span>
+          <?php if (!empty($product['compare_at_price']) && (float)$product['compare_at_price'] > (float)$product['price']): ?>
+            <span class="price--compare"><?= e(money_clean_inr($product['compare_at_price'])) ?></span>
+          <?php endif; ?>
         <?php endif; ?>
       </div>
     </div>
