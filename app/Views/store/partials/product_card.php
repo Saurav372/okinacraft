@@ -9,6 +9,15 @@ $primaryImg = !empty($product['featured_image']) ? base_url($product['featured_i
 $hoverImg = !empty($product['hover_image']) ? base_url($product['hover_image']) : '';
 $isSoldOut = empty($product['available']);
 $productUrl = base_url('/products/' . $product['handle']);
+$hasBulkTiers = !empty($product['enable_bulk_pricing']) && !empty($product['bulk_tiers']);
+$firstTier = $hasBulkTiers ? $product['bulk_tiers'][0] : null;
+$defaultPackQty = $firstTier ? max(1, (int)($firstTier['min_qty'] ?? 1)) : 1;
+$firstTierUnit = $firstTier ? (float)($firstTier['unit_price'] ?? $product['price']) : (float)$product['price'];
+$sellingUnit = ($hasBulkTiers && $defaultPackQty >= 2) ? $firstTierUnit : (float)$product['price'];
+$mrpUnit = !empty($product['compare_at_price']) ? (float)$product['compare_at_price'] : 0.0;
+$discountPct = ($mrpUnit > $sellingUnit && $mrpUnit > 0)
+  ? (int)round((($mrpUnit - $sellingUnit) / $mrpUnit) * 100)
+  : 0;
 ?>
 <li class="grid__item">
   <div class="card-wrapper">
@@ -31,19 +40,9 @@ $productUrl = base_url('/products/' . $product['handle']);
           >
         <?php endif; ?>
       </div>
-      <!-- Floating Wishlist Button -->
-      <button
-        type="button"
-        class="card__wishlist-btn"
-        data-wishlist-btn
-        data-product-id="<?= (int)$product['id'] ?>"
-        aria-label="Save to Wishlist"
-        title="Save to Wishlist"
-      >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-        </svg>
-      </button>
+      <?php if ($discountPct > 0): ?>
+        <span class="card__discount-badge"><?= $discountPct ?>% OFF</span>
+      <?php endif; ?>
       <?php if ($isSoldOut): ?>
         <div class="card__badge">
           <span class="badge badge--sold-out">Sold out</span>
@@ -55,12 +54,6 @@ $productUrl = base_url('/products/' . $product['handle']);
       <h3 class="card__heading">
         <a href="<?= e($productUrl) ?>" title="<?= e($product['title']) ?>"><?= e(product_short_title($product['title'])) ?></a>
       </h3>
-      <?php
-        $hasBulkTiers = !empty($product['enable_bulk_pricing']) && !empty($product['bulk_tiers']);
-        $firstTier = $hasBulkTiers ? $product['bulk_tiers'][0] : null;
-        $defaultPackQty = $firstTier ? max(1, (int)($firstTier['min_qty'] ?? 1)) : 1;
-        $firstTierUnit = $firstTier ? (float)($firstTier['unit_price'] ?? $product['price']) : (float)$product['price'];
-      ?>
       <div class="price">
         <?php if ($hasBulkTiers && $defaultPackQty >= 2): ?>
           <span><?= e(money_clean_inr($firstTierUnit * $defaultPackQty)) ?></span>
