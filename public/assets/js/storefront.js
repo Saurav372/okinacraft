@@ -496,6 +496,7 @@
   }
 
   // AJAX Add to Cart on PDP (keeps Buy It Now as normal form submit to /checkout!)
+  let validateAndPrepareMixedSizes = () => true;
   const pdpForm = document.getElementById('pdp-cart-form');
   if (pdpForm) {
     let clickedBuyNow = false;
@@ -503,6 +504,11 @@
     if (buyBtn) buyBtn.addEventListener('click', () => { clickedBuyNow = true; });
 
     pdpForm.addEventListener('submit', async (e) => {
+      if (!validateAndPrepareMixedSizes()) {
+        e.preventDefault();
+        clickedBuyNow = false;
+        return;
+      }
       if (clickedBuyNow) {
         clickedBuyNow = false;
         return; // Let normal POST redirect straight to /checkout
@@ -536,8 +542,11 @@
         pdpForm.submit();
       } finally {
         if (addBtn) { addBtn.disabled = false; addBtn.textContent = 'Add to cart'; }
-        const stickyAddBtn = document.getElementById('sticky-pdp-add-btn');
-        if (stickyAddBtn) { stickyAddBtn.disabled = false; const sSpan = stickyAddBtn.querySelector('span'); if (sSpan) sSpan.textContent = 'Add to cart'; }
+        const stickyBtnAfter = document.getElementById('sticky-pdp-add-btn');
+        if (stickyBtnAfter) { stickyBtnAfter.disabled = false; const sSpan = stickyBtnAfter.querySelector('span'); if (sSpan) sSpan.textContent = 'Add to cart'; }
+        if (typeof recalculateBulkPricing === 'function' && bulkTiers && bulkTiers.length) {
+          recalculateBulkPricing();
+        }
       }
     });
   }
@@ -1039,38 +1048,30 @@
     });
 
     // Form submit validation & size breakdown serialization
-    const cartForm = document.getElementById('pdp-cart-form');
-    if (cartForm) {
-      cartForm.addEventListener('submit', (e) => {
-        const totalSelected = getTotalSelectedSizes();
-        const targetQty = pdpQty ? parseInt(pdpQty.value || '1', 10) : 1;
+    validateAndPrepareMixedSizes = function () {
+      const totalSelected = getTotalSelectedSizes();
+      const targetQty = pdpQty ? parseInt(pdpQty.value || '1', 10) : 1;
 
-        if (totalSelected < targetQty) {
-          e.preventDefault();
-          const diff = targetQty - totalSelected;
-          if (formError) {
-            formError.textContent = `Please select sizes for the remaining ${diff} piece${diff > 1 ? 's' : ''} (${totalSelected}/${targetQty} selected).`;
-            formError.style.display = 'block';
-          }
-          sizeCard.classList.add('has-error');
-          sizeCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          return false;
+      if (totalSelected < targetQty) {
+        const diff = targetQty - totalSelected;
+        if (formError) {
+          formError.textContent = `Please select sizes for the remaining ${diff} piece${diff > 1 ? 's' : ''} (${totalSelected}/${targetQty} selected).`;
+          formError.style.display = 'block';
         }
+        sizeCard.classList.add('has-error');
+        sizeCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return false;
+      }
 
-        const breakdownStr = breakdownInput ? breakdownInput.value : '';
-        const customNoteInput = document.getElementById('custom-note');
-        if (breakdownStr && customNoteInput) {
-          const currentNote = customNoteInput.value.trim();
-          if (currentNote) {
-            if (!currentNote.includes('Sizes:')) {
-              customNoteInput.value = `Sizes: ${breakdownStr} | Note: ${currentNote}`;
-            }
-          } else {
-            customNoteInput.value = `Sizes: ${breakdownStr}`;
-          }
-        }
-      });
-    }
+      const breakdownStr = breakdownInput ? breakdownInput.value : '';
+      const customNoteInput = document.getElementById('custom-note');
+      if (breakdownStr && customNoteInput) {
+        const currentNote = customNoteInput.value.trim();
+        const rawUserNote = currentNote.replace(/^Sizes:\s*[^|]+(?:\|\s*Note:\s*)?/i, '').trim();
+        customNoteInput.value = rawUserNote ? `Sizes: ${breakdownStr} | Note: ${rawUserNote}` : `Sizes: ${breakdownStr}`;
+      }
+      return true;
+    };
 
     updateSizeUI();
   }

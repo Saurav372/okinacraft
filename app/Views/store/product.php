@@ -18,6 +18,7 @@ $hasBulk = !empty($product['enable_bulk_pricing']) && !empty($product['bulk_tier
 $bulkTiers = $hasBulk ? $product['bulk_tiers'] : [];
 $minBulkPrice = $product['min_bulk_price'] ?? (float)$product['price'];
 $maxBulkPrice = $product['max_bulk_price'] ?? (float)$product['price'];
+$defaultQty = ($hasBulk && !empty($bulkTiers[0]['min_qty'])) ? max(1, (int)$bulkTiers[0]['min_qty']) : 1;
 
 // Determine primary image-matching option (Color preferred, otherwise Option 1 if non-size)
 $colorOpt = null;
@@ -375,13 +376,13 @@ if ($defaultColor !== '' && !empty($imagesWithColor)) {
           <div class="pdp-qty-card">
             <div class="pdp-qty-card__header">
               <label class="pdp-qty-card__title" for="pdp-qty">Quantity</label>
-              <span class="pdp-qty-pill" id="pdp-qty-pill">1 pc</span>
+              <span class="pdp-qty-pill" id="pdp-qty-pill"><?= $defaultQty === 1 ? '1 pc' : $defaultQty . ' pcs' ?></span>
             </div>
 
             <div class="pdp-qty-controls-row">
               <div class="pdp-qty-stepper">
                 <button type="button" data-qty-dec aria-label="Decrease quantity">&minus;</button>
-                <input id="pdp-qty" type="number" name="quantity" value="1" min="1" max="10000" inputmode="numeric">
+                <input id="pdp-qty" type="number" name="quantity" value="<?= $defaultQty ?>" min="1" max="10000" inputmode="numeric" autocomplete="off">
                 <button type="button" data-qty-inc aria-label="Increase quantity">&plus;</button>
               </div>
               <div class="pdp-qty-pricing-display">
@@ -433,7 +434,7 @@ if ($defaultColor !== '' && !empty($imagesWithColor)) {
                 <div class="mixed-size-header">
                   <div class="mixed-size-title-wrap">
                     <span class="mixed-size-title"><?= (stripos($product['title'], 'hoodie') !== false) ? 'Hoodie sizes' : 'T-shirt sizes' ?></span>
-                    <span class="size-selected-badge all-selected" id="size-selected-badge">1/1 Selected</span>
+                    <span class="size-selected-badge" id="size-selected-badge">0/<?= $defaultQty ?> Selected</span>
                   </div>
                   <button type="button" class="size-chart-trigger-link" onclick="openSizeChartModal()" title="View Size Chart">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -476,7 +477,7 @@ if ($defaultColor !== '' && !empty($imagesWithColor)) {
                         continue;
                       }
                       $chest = $chestMap[strtoupper(trim($val))] ?? '';
-                      $initVal = ($vIdx === 0) ? 1 : 0;
+                      $initVal = 0;
                     ?>
                     <div class="mixed-size-item <?= $initVal > 0 ? 'has-count' : '' ?>" data-size="<?= e($val) ?>" data-option-pos="<?= $sizePos ?>">
                       <div class="mixed-size-label">
@@ -496,9 +497,9 @@ if ($defaultColor !== '' && !empty($imagesWithColor)) {
 
                 <div class="mixed-size-footer">
                   <div class="size-progress-track">
-                    <div class="size-progress-fill is-complete" id="size-progress-fill" style="width: 100%;"></div>
+                    <div class="size-progress-fill" id="size-progress-fill" style="width: 0%;"></div>
                   </div>
-                  <div class="size-status-text is-complete" id="size-status-text">✓ <strong>All 1 sizes selected!</strong></div>
+                  <div class="size-status-text" id="size-status-text">Choose sizes for <strong><?= $defaultQty ?> more</strong></div>
                 </div>
               </div>
               <input type="hidden" id="pdp-size-breakdown" name="size_breakdown" value="">
@@ -656,7 +657,7 @@ if ($defaultColor !== '' && !empty($imagesWithColor)) {
     <div class="sticky-pdp-bar__actions">
       <div class="sticky-pdp-bar__stepper">
         <button type="button" id="sticky-qty-dec" aria-label="Decrease quantity">&minus;</button>
-        <input type="number" id="sticky-qty-input" value="1" min="1" max="10000" inputmode="numeric" aria-label="Quantity">
+        <input type="number" id="sticky-qty-input" value="<?= $defaultQty ?>" min="1" max="10000" inputmode="numeric" autocomplete="off" aria-label="Quantity">
         <button type="button" id="sticky-qty-inc" aria-label="Increase quantity">&plus;</button>
       </div>
 
