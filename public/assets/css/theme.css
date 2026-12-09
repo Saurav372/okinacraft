@@ -2376,6 +2376,7 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   .product-gallery {
     position: sticky;
     top: 8.4rem;
+    z-index: 30;
   }
 }
 
