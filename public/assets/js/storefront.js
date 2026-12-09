@@ -172,6 +172,89 @@
     });
   });
 
+  // PDP Hover Image Zoom Preview (Amazon / Flipkart style)
+  (function initPdpImageZoom() {
+    const mainWrap = document.getElementById('pdp-gallery-main');
+    const lens = document.getElementById('pdp-zoom-lens');
+    const result = document.getElementById('pdp-zoom-result');
+    if (!mainWrap || !mainImg || !lens || !result) return;
+
+    const canHoverZoom = () =>
+      window.innerWidth >= 900 &&
+      window.matchMedia &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+    const hideZoom = () => {
+      lens.style.display = 'none';
+      result.style.display = 'none';
+    };
+
+    const updateZoom = (e) => {
+      if (!canHoverZoom() || !mainImg.complete || !mainImg.naturalWidth) {
+        hideZoom();
+        return;
+      }
+
+      const rect = mainImg.getBoundingClientRect();
+      const wrapRect = mainWrap.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const imgRatio = mainImg.naturalWidth / mainImg.naturalHeight;
+      const boxRatio = rect.width / rect.height;
+      let drawW = rect.width;
+      let drawH = rect.height;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      if (imgRatio > boxRatio) {
+        drawH = rect.width / imgRatio;
+        offsetY = (rect.height - drawH) / 2;
+      } else {
+        drawW = rect.height * imgRatio;
+        offsetX = (rect.width - drawW) / 2;
+      }
+
+      const relX = e.clientX - rect.left;
+      const relY = e.clientY - rect.top;
+      if (relX < offsetX || relX > offsetX + drawW || relY < offsetY || relY > offsetY + drawH) {
+        hideZoom();
+        return;
+      }
+
+      const maxAvailW = Math.max(280, window.innerWidth - wrapRect.right - 36);
+      const resultW = Math.min(500, maxAvailW, Math.max(320, wrapRect.width * 0.9));
+      const resultH = Math.min(500, Math.max(320, wrapRect.height * 0.92));
+      const zoomFactor = 2.2;
+      const lensW = Math.min(drawW, resultW / zoomFactor);
+      const lensH = Math.min(drawH, resultH / zoomFactor);
+
+      const lensX = Math.max(offsetX, Math.min(offsetX + drawW - lensW, relX - lensW / 2));
+      const lensY = Math.max(offsetY, Math.min(offsetY + drawH - lensH, relY - lensH / 2));
+
+      lens.style.width = lensW + 'px';
+      lens.style.height = lensH + 'px';
+      lens.style.left = (rect.left - wrapRect.left + lensX) + 'px';
+      lens.style.top = (rect.top - wrapRect.top + lensY) + 'px';
+      lens.style.display = 'block';
+
+      const src = mainImg.currentSrc || mainImg.src;
+      const cx = resultW / lensW;
+      const cy = resultH / lensH;
+      result.style.width = resultW + 'px';
+      result.style.height = resultH + 'px';
+      result.style.backgroundImage = 'url("' + src.replace(/"/g, '\\"') + '")';
+      result.style.backgroundSize = (drawW * cx) + 'px ' + (drawH * cy) + 'px';
+      result.style.backgroundPosition = (-((lensX - offsetX) * cx)) + 'px ' + (-((lensY - offsetY) * cy)) + 'px';
+      result.style.display = 'block';
+    };
+
+    mainWrap.addEventListener('mouseenter', updateZoom);
+    mainWrap.addEventListener('mousemove', updateZoom);
+    mainWrap.addEventListener('mouseleave', hideZoom);
+    window.addEventListener('scroll', hideZoom, { passive: true });
+    window.addEventListener('resize', hideZoom);
+  })();
+
   // Quantity stepper
   document.querySelectorAll('.qty-stepper, .pdp-qty-stepper').forEach((stepper) => {
     const input = stepper.querySelector('input');

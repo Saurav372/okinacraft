@@ -114,11 +114,13 @@ if ($defaultColor !== '' && !empty($imagesWithColor)) {
 
       <!-- Left: Sticky Media Gallery -->
       <div class="product-gallery">
-        <div class="product-gallery__main">
+        <div class="product-gallery__main" id="pdp-gallery-main">
           <?php if (!empty($imagesWithColor)): ?>
             <img id="pdp-main-image" src="<?= base_url($initialMainSrc) ?>" alt="<?= e($product['title']) ?>">
+            <div class="pdp-zoom-lens" id="pdp-zoom-lens" aria-hidden="true"></div>
           <?php endif; ?>
         </div>
+        <div class="pdp-zoom-result" id="pdp-zoom-result" aria-hidden="true"></div>
 
         <?php if (count($imagesWithColor) > 1): ?>
           <div class="product-gallery__thumbs" id="pdp-gallery-thumbs">
