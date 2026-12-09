@@ -36,6 +36,27 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
       </div>
     </div>
 
+    <?php if (!empty($cartSummary['items'])): ?>
+      <div style="background: #fff5f5; border: 1.5px solid #fecaca; border-radius: 14px; padding: 1.8rem 2.2rem; margin-bottom: 2.6rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.6rem;">
+        <div>
+          <div style="font-size: 1.65rem; font-weight: 700; color: #0f172a;">
+            You have <?= (int)$cartSummary['count'] ?> item<?= (int)$cartSummary['count'] === 1 ? '' : 's' ?> ready in your cart
+          </div>
+          <div style="font-size: 1.4rem; color: #475569; margin-top: 0.25rem;">
+            Cart Total: <strong style="color: #e83535;"><?= e(money_format_inr($cartSummary['total'])) ?></strong>
+          </div>
+        </div>
+        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+          <a href="<?= base_url('/cart') ?>" class="button button--secondary" style="background: #fff; color: #0f172a; border-color: #cbd5e1; font-size: 1.4rem; padding: 1rem 1.8rem;">
+            View Cart
+          </a>
+          <a href="<?= base_url('/checkout') ?>" class="button" style="background: #e83535; border-color: #e83535; color: #fff; font-size: 1.45rem; font-weight: 700; padding: 1.05rem 2.2rem;">
+            Continue to Checkout &rarr;
+          </a>
+        </div>
+      </div>
+    <?php endif; ?>
+
     <?php if (!empty($error)): ?>
       <div class="flash flash--error" style="margin-bottom: 2.4rem; border-radius: 8px;">
         <?= e($error) ?>

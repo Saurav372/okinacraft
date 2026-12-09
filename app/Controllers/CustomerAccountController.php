@@ -55,6 +55,9 @@ class CustomerAccountController extends BaseController
         $wishlistModel = new CustomerWishlistModel();
         $wishlistCount = count($wishlistModel->getProductIds($customerId));
 
+        // Get active cart summary (to show Continue Checkout prompt if items are waiting)
+        $cartSummary = (new \App\Libraries\CartService())->summary();
+
         return view('store/account/dashboard', [
             'pageTitle'     => 'My Account – ' . store_setting('store_name', 'Okina Craft'),
             'activeNav'     => 'account',
@@ -62,6 +65,7 @@ class CustomerAccountController extends BaseController
             'orders'        => $orders,
             'addresses'     => $addresses,
             'wishlistCount' => $wishlistCount,
+            'cartSummary'   => $cartSummary,
             'error'         => session()->getFlashdata('error'),
             'success'       => session()->getFlashdata('success'),
         ]);
