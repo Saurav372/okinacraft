@@ -138,16 +138,6 @@ $old = $old ?? [];
             <span>Subtotal</span>
             <span><?= e(money_short_inr($cart['subtotal'])) ?></span>
           </div>
-          <?php if (!empty($cart['tax_total']) && (float)$cart['tax_total'] > 0): ?>
-            <?php
-              $allRates = array_unique(array_map(fn($it) => (float)($it['gst_rate'] ?? 5), $cart['items']));
-              $rateLabel = count($allRates) === 1 ? '(' . $allRates[0] . '%)' : '';
-            ?>
-            <div style="display:flex;justify-content:space-between;color:var(--color-muted,#555);font-size:1.35rem;">
-              <span>Includes GST <?= $rateLabel ?></span>
-              <span><?= e(money_short_inr($cart['tax_total'])) ?></span>
-            </div>
-          <?php endif; ?>
           <div style="display:flex;justify-content:space-between;">
             <span>Shipping</span>
             <span><?= $cart['shipping'] == 0 ? '<strong style="color:#065f46;">FREE</strong>' : e(money_short_inr($cart['shipping'])) ?></span>
