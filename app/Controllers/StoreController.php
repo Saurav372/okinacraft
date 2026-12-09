@@ -168,40 +168,46 @@ class StoreController extends BaseController
         }
 
         $customerAuth = new \App\Libraries\CustomerAuthService();
-        if (!$customerAuth->check()) {
-            session()->setFlashdata('info', 'Please sign in or create an account to proceed to checkout.');
-            return redirect()->to('/account/login?redirect=' . rawurlencode('/checkout'));
-        }
-
         $customer = $customerAuth->customer();
-        $addrModel = new \App\Models\CustomerAddressModel();
-        $defaultAddr = $addrModel->getDefault((int)$customer['id']);
-        $lastOrder = null;
-        if (!$defaultAddr) {
-            $lastOrder = (new OrderModel())->where('customer_id', (int)$customer['id'])->orderBy('id', 'DESC')->first();
-        }
 
         $old = session()->getFlashdata('checkout_old') ?? [];
-        if (empty($old)) {
-            $old = [
-                'name'          => ($defaultAddr['full_name'] ?? '') !== '' ? $defaultAddr['full_name'] : ($customer['name'] ?? ''),
-                'email'         => $customer['email'] ?? '',
-                'phone'         => ($defaultAddr['phone'] ?? '') !== '' ? $defaultAddr['phone'] : ($customer['phone'] ?? ''),
-                'address'       => $defaultAddr['address_line'] ?? ($lastOrder['shipping_address'] ?? ''),
-                'city'          => $defaultAddr['city'] ?? ($lastOrder['shipping_city'] ?? ''),
-                'state'         => $defaultAddr['state'] ?? ($lastOrder['shipping_state'] ?? ''),
-                'pincode'       => $defaultAddr['pincode'] ?? ($lastOrder['shipping_pincode'] ?? ''),
-                'business_name' => $lastOrder['business_name'] ?? '',
-                'gst_number'    => $lastOrder['gst_number'] ?? '',
-            ];
+        if ($customer) {
+            $addrModel = new \App\Models\CustomerAddressModel();
+            $defaultAddr = $addrModel->getDefault((int)$customer['id']);
+            $lastOrder = null;
+            if (!$defaultAddr) {
+                $lastOrder = (new OrderModel())->where('customer_id', (int)$customer['id'])->orderBy('id', 'DESC')->first();
+            }
+
+            if (empty($old)) {
+                $localPrefix = trim((string)strstr((string)($customer['email'] ?? ''), '@', true));
+                $derivedDefault = ucwords(trim(preg_replace('/[^a-zA-Z0-9]+/', ' ', $localPrefix))) ?: 'Customer';
+                $custName = trim((string)($customer['name'] ?? ''));
+                $prefillName = ($defaultAddr['full_name'] ?? '') !== ''
+                    ? $defaultAddr['full_name']
+                    : (strcasecmp($custName, $derivedDefault) === 0 || $custName === 'Customer' ? '' : $custName);
+
+                $old = [
+                    'name'          => $prefillName,
+                    'email'         => $customer['email'] ?? '',
+                    'phone'         => ($defaultAddr['phone'] ?? '') !== '' ? $defaultAddr['phone'] : ($customer['phone'] ?? ''),
+                    'address'       => $defaultAddr['address_line'] ?? ($lastOrder['shipping_address'] ?? ''),
+                    'city'          => $defaultAddr['city'] ?? ($lastOrder['shipping_city'] ?? ''),
+                    'state'         => $defaultAddr['state'] ?? ($lastOrder['shipping_state'] ?? ''),
+                    'pincode'       => $defaultAddr['pincode'] ?? ($lastOrder['shipping_pincode'] ?? ''),
+                    'business_name' => $lastOrder['business_name'] ?? '',
+                    'gst_number'    => $lastOrder['gst_number'] ?? '',
+                ];
+            }
         }
 
         return view('store/checkout', [
-            'pageTitle' => 'Checkout – ' . store_setting('store_name', 'Okina Craft'),
-            'activeNav' => '',
-            'cart'      => $cartSummary,
-            'customer'  => $customer,
-            'old'       => $old,
+            'pageTitle'      => 'Checkout – ' . store_setting('store_name', 'Okina Craft'),
+            'activeNav'      => '',
+            'cart'           => $cartSummary,
+            'customer'       => $customer,
+            'googleClientId' => store_setting('google_client_id', ''),
+            'old'            => $old,
         ]);
     }
 
@@ -353,6 +359,31 @@ class StoreController extends BaseController
                     }
                 } catch (\Throwable $addrEx) {
                     log_message('error', 'Auto-save checkout address error: ' . $addrEx->getMessage());
+                }
+
+                // Backfill customer profile (name / phone) when created via passwordless Email OTP or Google
+                try {
+                    $custModel = new \App\Models\CustomerModel();
+                    $custRow = $custModel->find((int)$customerId);
+                    if ($custRow) {
+                        $custUpdates = [];
+                        $cleanDataPhone = preg_replace('/\D+/', '', $data['phone']);
+                        if (trim((string)($custRow['phone'] ?? '')) === '' && $cleanDataPhone !== '') {
+                            $custUpdates['phone'] = $cleanDataPhone;
+                        }
+                        $localPrefix = trim((string)strstr((string)($custRow['email'] ?? ''), '@', true));
+                        $derivedDefault = ucwords(trim(preg_replace('/[^a-zA-Z0-9]+/', ' ', $localPrefix))) ?: 'Customer';
+                        $curCustName = trim((string)($custRow['name'] ?? ''));
+                        if ($data['name'] !== '' && ($curCustName === '' || $curCustName === 'Customer' || strcasecmp($curCustName, $derivedDefault) === 0)) {
+                            $custUpdates['name'] = $data['name'];
+                        }
+                        if (!empty($custUpdates)) {
+                            $custUpdates['updated_at'] = date('Y-m-d H:i:s');
+                            $custModel->update((int)$customerId, $custUpdates);
+                        }
+                    }
+                } catch (\Throwable $custEx) {
+                    log_message('error', 'Customer profile backfill error: ' . $custEx->getMessage());
                 }
             }
 

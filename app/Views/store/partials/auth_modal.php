@@ -4,7 +4,6 @@ if (!empty($currentCustomer)) {
     return;
 }
 $googleClientId = store_setting('google_client_id', '');
-$storeName = store_setting('store_name', 'Okina Craft');
 ?>
 
 <script>window.OC_GOOGLE_CLIENT_ID = <?= json_encode($googleClientId) ?>;</script>
@@ -18,19 +17,17 @@ $storeName = store_setting('store_name', 'Okina Craft');
   </div>
 <?php endif; ?>
 
-<!-- Customer Auth Popup Modal (Compact Modern UI - No bulky header space, dedicated Google button) -->
+<!-- Customer Auth Popup Modal (Unified Passwordless Google + Email OTP) -->
 <div id="auth-modal" class="auth-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="auth-modal-title">
   <div class="auth-modal__backdrop" data-close-auth-modal></div>
   <div class="auth-modal__dialog auth-modal__compact">
-    
-    <!-- Modal Head (Compact Title + Close Button) -->
+
     <div class="auth-modal__head">
       <div>
-        <h2 class="auth-modal__head-title" id="auth-modal-title">Sign In</h2>
-        <p class="auth-modal__head-subtitle" id="auth-modal-subtitle">Welcome back to Okina Craft</p>
+        <h2 class="auth-modal__head-title" id="auth-modal-title">Sign In or Continue</h2>
+        <p class="auth-modal__head-subtitle" id="auth-modal-subtitle">Quick verification via Google or Email OTP</p>
       </div>
 
-      <!-- Clean Circular Close Button -->
       <button type="button" class="auth-modal__close-btn" data-close-auth-modal aria-label="Close dialog">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -39,183 +36,19 @@ $storeName = store_setting('store_name', 'Okina Craft');
       </button>
     </div>
 
-    <!-- Modal Body -->
     <div class="auth-modal__body-wrap">
-      
-      <!-- Modern Segmented Pill Switcher -->
-      <div class="auth-modal__tabs" role="tablist">
-        <button type="button" class="auth-modal__tab active" id="auth-tab-btn-login" data-switch-auth="login" role="tab" aria-selected="true">
-          Sign In
-        </button>
-        <button type="button" class="auth-modal__tab" id="auth-tab-btn-signup" data-switch-auth="signup" role="tab" aria-selected="false">
-          Create Account
-        </button>
-      </div>
+      <input type="hidden" class="auth-modal-redirect-input" value="">
 
-      <!-- Prominent Google Login Button -->
-      <?php if (!empty($googleClientId)): ?>
-        <div class="auth-google-wrap">
-          <div class="g_id_signin"
-               data-type="standard"
-               data-shape="rectangular"
-               data-theme="outline"
-               data-text="continue_with"
-               data-size="large"
-               data-logo_alignment="left"
-               data-width="360">
-          </div>
-        </div>
+      <?= view('store/partials/email_otp_widget', [
+        'idPrefix'       => 'modal',
+        'redirectVal'    => '',
+        'googleClientId' => $googleClientId,
+      ]) ?>
 
-        <!-- Clean Divider -->
-        <div class="auth-divider">
-          <span>or continue with email</span>
-        </div>
-      <?php endif; ?>
+      <a href="<?= base_url('/account/track') ?>" class="auth-guest-link">
+        Looking for a guest order? <span>Track with Order Number &rarr;</span>
+      </a>
 
-      <!-- Inline Alert Notice -->
-      <div id="auth-modal-alert" class="auth-modal__alert" style="display:none;" role="alert"></div>
-
-      <!-- ================= PANE 1: SIGN IN ================= -->
-      <div id="auth-pane-login" class="auth-modal__pane active">
-        <form id="auth-login-form" action="<?= base_url('/account/login') ?>" method="post" autocomplete="on">
-          <?= csrf_field() ?>
-          <input type="hidden" name="redirect" class="auth-modal-redirect-input" value="">
-
-          <div class="auth-form-field">
-            <label class="auth-label" for="modal-login-id">Email or Mobile Number *</label>
-            <input type="text" id="modal-login-id" name="identifier" class="auth-input" required placeholder="you@example.com or 10-digit mobile" autocomplete="username">
-          </div>
-
-          <div class="auth-form-field">
-            <div class="auth-label-row">
-              <label class="auth-label" for="modal-login-pw" style="margin-bottom:0;">Password *</label>
-              <a href="<?= base_url('/account/forgot-password') ?>" class="auth-forgot-link">Forgot password?</a>
-            </div>
-            <div class="auth-input-wrap">
-              <input type="password" id="modal-login-pw" name="password" class="auth-input" required placeholder="••••••••" autocomplete="current-password">
-              <button type="button" class="auth-pw-toggle-btn" data-toggle-pw="modal-login-pw" aria-label="Toggle password visibility">
-                <svg class="pw-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-                <svg class="pw-eye-closed" style="display:none;" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                  <line x1="1" y1="1" x2="23" y2="23"></line>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <label class="auth-checkbox-row">
-            <input type="checkbox" name="remember" value="1" checked>
-            <span>Remember me on this device</span>
-          </label>
-
-          <button type="submit" class="auth-primary-btn">
-            <span class="btn-text">Sign In</span>
-            <span class="btn-spinner" style="display:none;">
-              <svg class="spinner-svg" viewBox="0 0 24 24" width="18" height="18">
-                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="31.4 31.4"/>
-              </svg>
-              Signing in...
-            </span>
-          </button>
-        </form>
-
-        <div class="auth-switch-text">
-          Don't have an account? 
-          <button type="button" class="auth-switch-btn" data-switch-auth="signup">Create account</button>
-        </div>
-
-        <a href="<?= base_url('/account/track') ?>" class="auth-guest-link">
-          Looking for a guest order? <span>Track with Order Number &rarr;</span>
-        </a>
-      </div>
-
-      <!-- ================= PANE 2: CREATE ACCOUNT ================= -->
-      <div id="auth-pane-signup" class="auth-modal__pane" style="display:none;">
-        <form id="auth-signup-form" action="<?= base_url('/account/register') ?>" method="post" autocomplete="on">
-          <?= csrf_field() ?>
-          <input type="hidden" name="redirect" class="auth-modal-redirect-input" value="">
-
-          <div class="auth-form-field">
-            <label class="auth-label" for="modal-reg-name">Full Name *</label>
-            <input type="text" id="modal-reg-name" name="name" class="auth-input" required placeholder="Enter your full name" autocomplete="name">
-          </div>
-
-          <div class="auth-form-field">
-            <label class="auth-label" for="modal-reg-phone">Mobile / WhatsApp Number *</label>
-            <div class="auth-phone-group">
-              <div class="auth-phone-prefix">
-                <svg class="otp-flag-svg" viewBox="0 0 640 480" width="22" height="15" aria-hidden="true">
-                  <path fill="#f93" d="M0 0h640v160H0z"/>
-                  <path fill="#fff" d="M0 160h640v160H0z"/>
-                  <path fill="#138808" d="M0 320h640v160H0z"/>
-                  <circle cx="320" cy="240" r="40" fill="none" stroke="#000080" stroke-width="6"/>
-                  <circle cx="320" cy="240" r="10" fill="#000080"/>
-                </svg>
-                <span class="auth-dial-code">+91</span>
-              </div>
-              <div class="auth-phone-divider"></div>
-              <input 
-                type="tel" 
-                id="modal-reg-phone" 
-                name="phone" 
-                class="auth-phone-field" 
-                placeholder="98765 43210" 
-                maxlength="10" 
-                pattern="[0-9]{10}" 
-                inputmode="numeric" 
-                autocomplete="tel" 
-                required
-              >
-            </div>
-            <span class="auth-hint">Used for delivery updates &amp; dispatch tracking.</span>
-          </div>
-
-          <div class="auth-form-field">
-            <label class="auth-label" for="modal-reg-email">Email Address *</label>
-            <input type="email" id="modal-reg-email" name="email" class="auth-input" required placeholder="you@example.com" autocomplete="email">
-          </div>
-
-          <div class="auth-form-field">
-            <div class="auth-label-row">
-              <label class="auth-label" for="modal-reg-password" style="margin-bottom:0;">Password *</label>
-              <span class="auth-hint" style="margin:0;">Min. 8 characters</span>
-            </div>
-            <div class="auth-input-wrap">
-              <input type="password" id="modal-reg-password" name="password" minlength="8" class="auth-input" required placeholder="••••••••" autocomplete="new-password">
-              <button type="button" class="auth-pw-toggle-btn" data-toggle-pw="modal-reg-password" aria-label="Toggle password visibility">
-                <svg class="pw-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-                <svg class="pw-eye-closed" style="display:none;" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                  <line x1="1" y1="1" x2="23" y2="23"></line>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <button type="submit" class="auth-primary-btn" style="margin-top: 14px;">
-            <span class="btn-text">Create Account</span>
-            <span class="btn-spinner" style="display:none;">
-              <svg class="spinner-svg" viewBox="0 0 24 24" width="18" height="18">
-                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="31.4 31.4"/>
-              </svg>
-              Creating Account...
-            </span>
-          </button>
-        </form>
-
-        <div class="auth-switch-text">
-          Already have an account? 
-          <button type="button" class="auth-switch-btn" data-switch-auth="login">Sign In</button>
-        </div>
-      </div>
-
-      <!-- 3-Column Okina Craft Value Props (Track Orders | Wishlist | Fast Checkout) -->
       <div class="auth-value-props">
         <div class="auth-prop-item">
           <div class="auth-prop-icon">

@@ -86,7 +86,7 @@ class CustomerAuthController extends BaseController
     }
 
     /**
-     * Customer Registration Form
+     * Customer Registration Form — unified with passwordless Email OTP + Google Sign-In
      */
     public function register()
     {
@@ -95,16 +95,7 @@ class CustomerAuthController extends BaseController
         }
 
         $redirect = trim((string)$this->request->getGet('redirect'));
-
-        return view('store/auth/register', [
-            'pageTitle'      => 'Create Account – ' . store_setting('store_name', 'Okina Craft'),
-            'activeNav'      => 'account',
-            'redirect'       => $redirect,
-            'googleClientId' => store_setting('google_client_id', ''),
-            'error'          => session()->getFlashdata('error'),
-            'success'        => session()->getFlashdata('success'),
-            'old'            => session()->getFlashdata('reg_old') ?? [],
-        ]);
+        return redirect()->to('/account/login' . ($redirect !== '' ? '?redirect=' . rawurlencode($redirect) : ''));
     }
 
     /**
@@ -161,123 +152,76 @@ class CustomerAuthController extends BaseController
     }
 
     /**
-     * Send Mobile OTP
+     * Send 6-Digit Email OTP (with progressive +10s cooldown per retry)
      */
     public function sendOtp()
     {
-        $rawPhone = (string)$this->request->getPost('phone');
-        $cleanPhone = preg_replace('/\D+/', '', $rawPhone);
-        if (strlen($cleanPhone) > 10 && str_starts_with($cleanPhone, '91')) {
-            $cleanPhone = substr($cleanPhone, 2);
-        }
+        $email = strtolower(trim((string)$this->request->getPost('email')));
+        $result = $this->auth->sendEmailOtp($email, (string)$this->request->getIPAddress());
 
-        if (!preg_match('/^[6-9]\d{9}$/', $cleanPhone)) {
+        if (empty($result['ok'])) {
             return $this->response->setJSON([
-                'ok'    => false,
-                'error' => 'Please enter a valid 10-digit Indian mobile number.',
-                'csrf'  => ['name' => csrf_token(), 'hash' => csrf_hash()],
+                'ok'          => false,
+                'error'       => $result['error'] ?? 'Could not send OTP.',
+                'retry_after' => (int)($result['retry_after'] ?? 0),
+                'csrf'        => ['name' => csrf_token(), 'hash' => csrf_hash()],
             ]);
         }
 
-        // Generate 4-digit OTP
-        $otp = (string)random_int(1000, 9999);
-
-        // Store OTP in session (valid for 5 minutes)
-        session()->set('_customer_otp', [
-            'phone'      => $cleanPhone,
-            'code'       => $otp,
-            'expires_at' => time() + 300,
-            'created_at' => time(),
-        ]);
-
-        $model = new CustomerModel();
-        $exists = $model->findByPhone($cleanPhone) !== null;
-
-        $masked = '+91 ' . substr($cleanPhone, 0, 5) . ' ' . substr($cleanPhone, 5);
-
         return $this->response->setJSON([
-            'ok'      => true,
-            'message' => 'OTP sent to ' . $masked,
-            'phone'   => $cleanPhone,
-            'masked'  => $masked,
-            'exists'  => $exists,
-            'otp'     => $otp, // Returned for instant testing & demo convenience
-            'csrf'    => ['name' => csrf_token(), 'hash' => csrf_hash()],
+            'ok'               => true,
+            'message'          => 'Verification code sent to ' . $result['email'],
+            'email'            => $result['email'],
+            'cooldown_seconds' => (int)$result['cooldown_seconds'],
+            'send_count'       => (int)$result['send_count'],
+            'max_sends'        => (int)$result['max_sends'],
+            'is_existing'      => (bool)$result['is_existing'],
+            'csrf'             => ['name' => csrf_token(), 'hash' => csrf_hash()],
         ]);
     }
 
     /**
-     * Verify Mobile OTP
+     * Verify 6-Digit Email OTP (Logs in existing user or auto-creates account)
      */
     public function verifyOtp()
     {
-        $rawPhone = (string)$this->request->getPost('phone');
+        $email = strtolower(trim((string)$this->request->getPost('email')));
         $otp = trim((string)$this->request->getPost('otp'));
         $redirect = (string)$this->request->getPost('redirect');
 
-        $cleanPhone = preg_replace('/\D+/', '', $rawPhone);
-        if (strlen($cleanPhone) > 10 && str_starts_with($cleanPhone, '91')) {
-            $cleanPhone = substr($cleanPhone, 2);
-        }
-
-        $sessionOtp = session()->get('_customer_otp');
-        if (!$sessionOtp || ($sessionOtp['phone'] ?? '') !== $cleanPhone) {
+        $result = $this->auth->verifyEmailOtp($email, $otp);
+        if (empty($result['ok'])) {
             return $this->response->setJSON([
                 'ok'    => false,
-                'error' => 'OTP session expired or mobile number mismatch. Please request a new OTP.',
+                'error' => $result['error'] ?? 'Verification failed.',
                 'csrf'  => ['name' => csrf_token(), 'hash' => csrf_hash()],
             ]);
         }
 
-        if (time() > ($sessionOtp['expires_at'] ?? 0)) {
-            return $this->response->setJSON([
-                'ok'    => false,
-                'error' => 'OTP has expired. Please click resend OTP.',
-                'csrf'  => ['name' => csrf_token(), 'hash' => csrf_hash()],
-            ]);
+        $customer = $result['customer'];
+        $isNew = !empty($result['is_new']);
+        $this->linkGuestOrders($customer);
+
+        if ($isNew) {
+            try {
+                $this->sendWelcomeEmail($customer);
+            } catch (\Throwable $e) {
+                log_message('error', 'Welcome email error: ' . $e->getMessage());
+            }
         }
 
-        // Accept the generated OTP or master demo code 1234
-        if ($otp !== (string)$sessionOtp['code'] && $otp !== '1234') {
-            return $this->response->setJSON([
-                'ok'    => false,
-                'error' => 'Incorrect OTP code. Please enter the valid 4-digit code.',
-                'csrf'  => ['name' => csrf_token(), 'hash' => csrf_hash()],
-            ]);
-        }
-
-        $model = new CustomerModel();
-        $customer = $model->findByPhone($cleanPhone);
-
-        if ($customer) {
-            // Existing customer -> log in immediately
-            $this->auth->loginById((int)$customer['id']);
-            $this->linkGuestOrders($customer);
-            session()->remove('_customer_otp');
-
-            $target = $this->resolveRedirect($redirect ?: '/account');
-            return $this->response->setJSON([
-                'ok'       => true,
-                'is_new'   => false,
-                'message'  => 'Welcome back, ' . e($customer['name']) . '!',
-                'redirect' => $target,
-                'customer' => [
-                    'id'    => (int)$customer['id'],
-                    'name'  => $customer['name'],
-                    'phone' => $customer['phone'],
-                ],
-                'csrf'     => ['name' => csrf_token(), 'hash' => csrf_hash()],
-            ]);
-        }
-
-        // New customer -> mark phone as verified and prompt for name & email
-        session()->set('_customer_verified_phone', $cleanPhone);
+        $target = $this->resolveRedirect($redirect ?: '/account');
         return $this->response->setJSON([
-            'ok'      => true,
-            'is_new'  => true,
-            'message' => 'Mobile number verified! Please enter your name to complete sign up.',
-            'phone'   => $cleanPhone,
-            'csrf'    => ['name' => csrf_token(), 'hash' => csrf_hash()],
+            'ok'       => true,
+            'is_new'   => $isNew,
+            'message'  => $isNew ? 'Account verified! Redirecting...' : 'Welcome back, ' . e($customer['name']) . '!',
+            'redirect' => $target,
+            'customer' => [
+                'id'    => (int)$customer['id'],
+                'name'  => $customer['name'],
+                'email' => $customer['email'],
+            ],
+            'csrf'     => ['name' => csrf_token(), 'hash' => csrf_hash()],
         ]);
     }
 

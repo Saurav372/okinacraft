@@ -13,18 +13,37 @@ $old = $old ?? [];
       <a href="<?= base_url('/cart') ?>" class="link--underline" style="font-size:1.5rem;">Return to cart</a>
     </div>
 
-    <form action="<?= base_url('/checkout') ?>" method="post" class="checkout-grid">
-      <?= csrf_field() ?>
-
-      <div class="checkout-card">
-        <h2 class="h2" style="margin-bottom: 2rem;">Contact & Shipping Details</h2>
-
-        <?php if (!empty($customer)): ?>
-          <div style="display:flex;justify-content:space-between;align-items:center;background:#f8fafc;padding:1.2rem 1.4rem;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:2rem;font-size:1.35rem;">
-            <span>Signed in as <strong><?= e($customer['name']) ?></strong> (<?= e($customer['email']) ?>)</span>
-            <a href="<?= base_url('/account/logout') ?>" style="color:#dc2626;font-weight:600;text-decoration:underline;">Switch</a>
+    <div class="checkout-grid">
+      <div>
+        <?php if (empty($customer)): ?>
+          <div class="checkout-card co-auth-gate" style="margin-bottom: 2rem; border: 1.5px solid #e2e8f0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.2rem;">
+              <div>
+                <h2 class="h2" style="margin:0 0 0.3rem;font-size:1.9rem;">Step 1: Quick Email Verification</h2>
+                <p style="margin:0;font-size:1.35rem;color:var(--color-muted);">Verify with Google or Email OTP to complete your order — your cart stays saved.</p>
+              </div>
+              <span style="background:#fff5f5;color:#e83535;border:1px solid #fecaca;font-size:1.15rem;font-weight:700;padding:0.35rem 0.9rem;border-radius:9999px;white-space:nowrap;">1-Step Sign In</span>
+            </div>
+            <?= view('store/partials/email_otp_widget', [
+              'idPrefix'       => 'co',
+              'redirectVal'    => '/checkout',
+              'googleClientId' => $googleClientId ?? '',
+            ]) ?>
           </div>
         <?php endif; ?>
+
+        <form action="<?= base_url('/checkout') ?>" method="post">
+          <?= csrf_field() ?>
+          <fieldset <?= empty($customer) ? 'disabled' : '' ?> style="border:0;padding:0;margin:0;min-width:0;<?= empty($customer) ? 'opacity:0.55;pointer-events:none;' : '' ?>">
+            <div class="checkout-card">
+              <h2 class="h2" style="margin-bottom: 2rem;"><?= empty($customer) ? 'Step 2: Contact & Shipping Details' : 'Contact & Shipping Details' ?></h2>
+
+              <?php if (!empty($customer)): ?>
+                <div style="display:flex;justify-content:space-between;align-items:center;background:#f8fafc;padding:1.2rem 1.4rem;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:2rem;font-size:1.35rem;">
+                  <span>Signed in as <strong><?= e($customer['name']) ?></strong> (<?= e($customer['email']) ?>)</span>
+                  <a href="<?= base_url('/account/logout') ?>" style="color:#dc2626;font-weight:600;text-decoration:underline;">Switch</a>
+                </div>
+              <?php endif; ?>
 
         <div class="form-row">
           <label class="form-label" for="co-name">Full Name *</label>
@@ -109,6 +128,9 @@ $old = $old ?? [];
             Complete Order · <?= e(money_format_inr($cart['total'])) ?>
           </button>
         </div>
+            </div>
+          </fieldset>
+        </form>
       </div>
 
       <!-- Order Summary -->
@@ -159,7 +181,7 @@ $old = $old ?? [];
           </div>
         </div>
       </aside>
-    </form>
+    </div>
   </div>
 </section>
 

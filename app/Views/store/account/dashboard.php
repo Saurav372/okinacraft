@@ -293,22 +293,6 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
             <input id="prof-phone" name="phone" type="tel" pattern="[0-9]{10}" class="field__input" value="<?= e($customer['phone'] ?? '') ?>" placeholder="10-digit mobile" style="border-radius: 8px;">
           </div>
 
-          <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 2.4rem 0;">
-
-          <h3 class="h4" style="margin-bottom: 1.4rem;">Change Password</h3>
-
-          <?php if (!empty($customer['password_hash'])): ?>
-            <div class="form-row">
-              <label class="form-label" for="prof-cur-pw" style="font-weight: 600;">Current Password</label>
-              <input id="prof-cur-pw" name="current_password" type="password" class="field__input" placeholder="••••••••" style="border-radius: 8px;">
-            </div>
-          <?php endif; ?>
-
-          <div class="form-row">
-            <label class="form-label" for="prof-new-pw" style="font-weight: 600;">New Password (Leave blank to keep current)</label>
-            <input id="prof-new-pw" name="new_password" type="password" minlength="8" class="field__input" placeholder="••••••••" style="border-radius: 8px;">
-          </div>
-
           <div style="margin-top: 2.6rem;">
             <button type="submit" class="button" style="border-radius: 8px; padding: 1.2rem 2.4rem;">
               Update Profile

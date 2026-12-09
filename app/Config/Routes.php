@@ -14,7 +14,7 @@ $routes->get('search', 'StoreController::search');
 $routes->get('cart', 'StoreController::cart');
 $routes->post('cart', 'StoreController::cartPost');
 
-$routes->get('checkout', 'StoreController::checkout', ['filter' => 'customerauth']);
+$routes->get('checkout', 'StoreController::checkout');
 $routes->post('checkout', 'StoreController::checkoutPost', ['filter' => 'customerauth']);
 $routes->get('order/(:segment)', 'StoreController::orderSuccess/$1');
 

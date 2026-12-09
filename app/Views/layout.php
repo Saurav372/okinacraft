@@ -126,7 +126,7 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
         <li><a href="<?= base_url('/account') ?>" class="menu-drawer__link <?= $activeNav === 'account' ? 'active' : '' ?>">My Account (<?= e($currentCustomer['name']) ?>)</a></li>
         <li><a href="<?= base_url('/account/logout') ?>" class="menu-drawer__link" style="color: #dc2626;">Sign Out</a></li>
       <?php else: ?>
-        <li><a href="<?= base_url('/account/login') ?>" class="menu-drawer__link <?= $activeNav === 'account' ? 'active' : '' ?>" data-open-auth-modal="login">Sign In / Register</a></li>
+        <li><a href="<?= base_url('/account/login') ?>" class="menu-drawer__link <?= $activeNav === 'account' ? 'active' : '' ?>" data-open-auth-modal="login">Sign In</a></li>
         <li><a href="<?= base_url('/account/track') ?>" class="menu-drawer__link">Track Order</a></li>
       <?php endif; ?>
       <li><a href="<?= base_url('/cart') ?>" class="menu-drawer__link">Cart (<?= $cartCount ?>)</a></li>

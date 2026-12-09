@@ -5337,4 +5337,49 @@ h1, h2, h3, h4, .h0, .h1, .h2, .h3 {
   font-weight: 500;
 }
 
+/* Unified Passwordless Email OTP Widget */
+.otp-sent-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.4rem;
+  font-size: 1.3rem;
+  color: #334155;
+}
+
+.otp-code-input {
+  text-align: center;
+  font-size: 2rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.45em;
+}
+
+.otp-resend-row {
+  text-align: center;
+  margin-top: 1.2rem;
+}
+
+.otp-resend-btn {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: #e83535;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.4rem 0.8rem;
+}
+
+.otp-resend-btn:disabled {
+  color: #64748b;
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
 

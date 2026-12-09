@@ -61,9 +61,9 @@ class CustomerAuthService
     }
 
     /**
-     * Login customer by ID directly (e.g. after registration or Google sign-in)
+     * Login customer by ID directly (e.g. after Email OTP or Google sign-in)
      */
-    public function loginById(int $customerId): void
+    public function loginById(int $customerId, bool $remember = true): void
     {
         $preservedCart = $this->session()->get('_cs_cart');
         $preservedCartToken = $this->session()->get('_oc_cart_token');
@@ -78,7 +78,264 @@ class CustomerAuthService
             $this->session()->set('_oc_cart_token', $preservedCartToken);
         }
 
+        if ($remember && PHP_SAPI !== 'cli' && !headers_sent()) {
+            $model = new CustomerModel();
+            $row = $model->find($customerId);
+            $token = (string)($row['remember_token'] ?? '');
+            if (strlen($token) !== 64) {
+                $token = bin2hex(random_bytes(32));
+                $model->update($customerId, ['remember_token' => $token]);
+            }
+            setcookie('oc_customer_remember', $token, [
+                'expires'  => time() + 86400 * 30,
+                'path'     => '/',
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+
         (new CartService())->syncOnLogin($customerId);
+    }
+
+    /**
+     * Send 6-digit Email OTP with progressive +10s cooldown on every retry.
+     */
+    public function sendEmailOtp(string $rawEmail, string $ipAddress = ''): array
+    {
+        $email = strtolower(trim($rawEmail));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'Please enter a valid email address.'];
+        }
+
+        $model = new CustomerModel();
+        $existingCustomer = $model->findByEmail($email);
+        if ($existingCustomer && ($existingCustomer['status'] ?? 'active') !== 'active') {
+            return ['ok' => false, 'error' => 'This account has been suspended. Please contact customer support.'];
+        }
+
+        $now = time();
+        $windowSeconds = 1800; // 30-minute abuse window
+        $maxSends = 6;         // Cooldown progression: 10s, 20s, 30s, 40s, 50s, 60s
+        $emailKey = 'otp_email_' . md5($email);
+        $ipKey = 'otp_ip_' . md5($ipAddress !== '' ? $ipAddress : 'unknown');
+
+        $rate = $this->readRateState($emailKey);
+        if (!$rate || ($now - (int)($rate['window_start'] ?? 0)) >= $windowSeconds) {
+            $rate = [
+                'count'           => 0,
+                'last_sent'       => 0,
+                'next_allowed_at' => 0,
+                'window_start'    => $now,
+            ];
+        }
+
+        if ((int)$rate['count'] >= $maxSends) {
+            $waitSec = max(1, ((int)$rate['window_start'] + $windowSeconds) - $now);
+            $waitMin = max(1, (int)ceil($waitSec / 60));
+            return [
+                'ok'          => false,
+                'error'       => "Too many OTP requests. Please wait {$waitMin} minute(s) or continue with Google.",
+                'retry_after' => $waitSec,
+            ];
+        }
+
+        if ($now < (int)$rate['next_allowed_at']) {
+            $waitSec = (int)$rate['next_allowed_at'] - $now;
+            return [
+                'ok'          => false,
+                'error'       => "Please wait {$waitSec} second(s) before requesting another OTP.",
+                'retry_after' => $waitSec,
+            ];
+        }
+
+        $ipRate = $this->readRateState($ipKey);
+        if (!$ipRate || ($now - (int)($ipRate['window_start'] ?? 0)) >= $windowSeconds) {
+            $ipRate = ['count' => 0, 'window_start' => $now];
+        }
+        if ((int)$ipRate['count'] >= 20) {
+            $waitSec = max(1, ((int)$ipRate['window_start'] + $windowSeconds) - $now);
+            return [
+                'ok'          => false,
+                'error'       => 'Too many verification requests from this network. Please wait a few minutes or continue with Google.',
+                'retry_after' => $waitSec,
+            ];
+        }
+
+        $otp = (string)random_int(100000, 999999);
+        $storeName = store_setting('store_name', 'Okina Craft');
+        $subject = "{$otp} is your {$storeName} verification code";
+        $body = "Hi,\n\nYour one-time verification code for {$storeName} is:\n\n{$otp}\n\nThis code is valid for 10 minutes. For your security, please do not share this code with anyone.\n\nWarm regards,\n{$storeName} Team";
+
+        $mailRes = send_store_email($email, $subject, $body);
+        if (empty($mailRes['ok'])) {
+            log_message('error', 'Email OTP send failed for ' . $email . ': ' . ($mailRes['error'] ?? 'unknown error'));
+            return [
+                'ok'    => false,
+                'error' => 'Could not send verification email right now. Please try Continue with Google or check your email address.',
+            ];
+        }
+
+        $newCount = (int)$rate['count'] + 1;
+        $cooldownSeconds = $newCount * 10; // +10s per retry: 10s, 20s, 30s, 40s...
+
+        $rate['count'] = $newCount;
+        $rate['last_sent'] = $now;
+        $rate['next_allowed_at'] = $now + $cooldownSeconds;
+        $this->writeRateState($emailKey, $rate, $windowSeconds);
+
+        $ipRate['count'] = (int)$ipRate['count'] + 1;
+        $this->writeRateState($ipKey, $ipRate, $windowSeconds);
+
+        $this->session()->set('_customer_email_otp', [
+            'email'      => $email,
+            'code_hash'  => password_hash($otp, PASSWORD_DEFAULT),
+            'expires_at' => $now + 600,
+            'attempts'   => 0,
+        ]);
+
+        return [
+            'ok'               => true,
+            'email'            => $email,
+            'cooldown_seconds' => $cooldownSeconds,
+            'send_count'       => $newCount,
+            'max_sends'        => $maxSends,
+            'is_existing'      => $existingCustomer !== null,
+        ];
+    }
+
+    /**
+     * Verify 6-digit Email OTP and log in or auto-create customer account.
+     */
+    public function verifyEmailOtp(string $rawEmail, string $otp): array
+    {
+        $email = strtolower(trim($rawEmail));
+        $cleanCode = preg_replace('/\D+/', '', trim($otp));
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'Please enter a valid email address.'];
+        }
+
+        $sessionOtp = $this->session()->get('_customer_email_otp');
+        if (!is_array($sessionOtp) || ($sessionOtp['email'] ?? '') !== $email) {
+            return ['ok' => false, 'error' => 'OTP session expired or email mismatch. Please request a new code.'];
+        }
+
+        if (time() > (int)($sessionOtp['expires_at'] ?? 0)) {
+            $this->session()->remove('_customer_email_otp');
+            return ['ok' => false, 'error' => 'This verification code has expired. Please request a new code.'];
+        }
+
+        $attempts = (int)($sessionOtp['attempts'] ?? 0);
+        if ($attempts >= 5) {
+            $this->session()->remove('_customer_email_otp');
+            return ['ok' => false, 'error' => 'Too many incorrect attempts. Please request a new verification code.'];
+        }
+
+        if (strlen($cleanCode) !== 6 || !password_verify($cleanCode, (string)($sessionOtp['code_hash'] ?? ''))) {
+            $attempts++;
+            if ($attempts >= 5) {
+                $this->session()->remove('_customer_email_otp');
+                return ['ok' => false, 'error' => 'Too many incorrect attempts. Please request a new verification code.'];
+            }
+            $sessionOtp['attempts'] = $attempts;
+            $this->session()->set('_customer_email_otp', $sessionOtp);
+            $left = 5 - $attempts;
+            return ['ok' => false, 'error' => "Incorrect verification code. {$left} attempt(s) remaining."];
+        }
+
+        $this->session()->remove('_customer_email_otp');
+        $this->clearRateState('otp_email_' . md5($email));
+
+        return $this->loginOrCreateByEmail($email);
+    }
+
+    /**
+     * Authenticate existing customer by verified email, or create a passwordless account.
+     */
+    public function loginOrCreateByEmail(string $rawEmail): array
+    {
+        $email = strtolower(trim($rawEmail));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'A valid email address is required.'];
+        }
+
+        $model = new CustomerModel();
+        $existing = $model->findByEmail($email);
+        if ($existing) {
+            if (($existing['status'] ?? 'active') !== 'active') {
+                return ['ok' => false, 'error' => 'This account has been suspended. Please contact customer support.'];
+            }
+            $this->loginById((int)$existing['id']);
+            return ['ok' => true, 'customer' => $existing, 'is_new' => false];
+        }
+
+        $localPart = trim((string)strstr($email, '@', true));
+        $derivedName = ucwords(trim(preg_replace('/[^a-zA-Z0-9]+/', ' ', $localPart)));
+        if ($derivedName === '') {
+            $derivedName = 'Customer';
+        }
+        $derivedName = substr($derivedName, 0, 120);
+
+        $now = date('Y-m-d H:i:s');
+        $newId = $model->insert([
+            'name'          => $derivedName,
+            'email'         => $email,
+            'phone'         => null,
+            'password_hash' => null,
+            'status'        => 'active',
+            'created_at'    => $now,
+            'updated_at'    => $now,
+        ]);
+
+        if (!$newId) {
+            return ['ok' => false, 'error' => 'Failed to create your account. Please try again.'];
+        }
+
+        $this->loginById((int)$newId);
+        return ['ok' => true, 'customer' => $model->find((int)$newId), 'is_new' => true];
+    }
+
+    private function readRateState(string $key): ?array
+    {
+        try {
+            $cached = \Config\Services::cache()->get($key);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        } catch (\Throwable $e) {
+            // Fall back to session rate map
+        }
+        $sessMap = $this->session()->get('_otp_rate_map');
+        return (is_array($sessMap) && isset($sessMap[$key]) && is_array($sessMap[$key])) ? $sessMap[$key] : null;
+    }
+
+    private function writeRateState(string $key, array $state, int $ttl): void
+    {
+        try {
+            \Config\Services::cache()->save($key, $state, $ttl);
+        } catch (\Throwable $e) {
+            // Fall back to session rate map
+        }
+        $sessMap = $this->session()->get('_otp_rate_map');
+        if (!is_array($sessMap)) {
+            $sessMap = [];
+        }
+        $sessMap[$key] = $state;
+        $this->session()->set('_otp_rate_map', $sessMap);
+    }
+
+    private function clearRateState(string $key): void
+    {
+        try {
+            \Config\Services::cache()->delete($key);
+        } catch (\Throwable $e) {
+            // Ignore
+        }
+        $sessMap = $this->session()->get('_otp_rate_map');
+        if (is_array($sessMap) && isset($sessMap[$key])) {
+            unset($sessMap[$key]);
+            $this->session()->set('_otp_rate_map', $sessMap);
+        }
     }
 
     /**
