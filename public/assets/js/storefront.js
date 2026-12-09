@@ -1479,6 +1479,14 @@
 
     open(tab = 'signup') {
       if (!this.modal) return;
+      const pageRedirect = document.querySelector('form:not(#auth-login-form):not(#auth-signup-form) input[name="redirect"]');
+      const urlRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
+      const resolvedRedirect = (pageRedirect && pageRedirect.value) || urlRedirect || '';
+      if (resolvedRedirect) {
+        this.modal.querySelectorAll('.auth-modal-redirect-input').forEach((inp) => {
+          if (!inp.value) inp.value = resolvedRedirect;
+        });
+      }
       this.clearAlert();
       this.switchTab(tab);
       this.modal.classList.add('active');
@@ -1618,8 +1626,13 @@
   // Global Google Login callback handler
   window.handleGoogleLogin = function (response) {
     if (!response || !response.credential) return;
-    const redirectInput = document.querySelector('.auth-modal-redirect-input');
-    const redirect = redirectInput ? redirectInput.value : '';
+    const modalRedirect = document.querySelector('.auth-modal-redirect-input');
+    const pageRedirect = document.querySelector('form input[name="redirect"]');
+    const urlRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
+    const redirect = (modalRedirect && modalRedirect.value)
+      || (pageRedirect && pageRedirect.value)
+      || urlRedirect
+      || '';
 
     const csrfTokenMeta = document.querySelector('input[name="csrf_test_name"]') || document.querySelector('meta[name="csrf-token"]');
     const tokenName = csrfTokenMeta ? csrfTokenMeta.getAttribute('name') : 'csrf_test_name';

@@ -27,6 +27,7 @@ class CustomerAuthService
                 if ($matched && ($matched['status'] ?? 'active') === 'active') {
                     $id = (int)$matched['id'];
                     $this->session()->set('_customer_id', $id);
+                    (new CartService())->syncOnLogin($id);
                     return $matched;
                 }
             }
@@ -64,8 +65,20 @@ class CustomerAuthService
      */
     public function loginById(int $customerId): void
     {
-        $this->session()->regenerate(true);
+        $preservedCart = $this->session()->get('_cs_cart');
+        $preservedCartToken = $this->session()->get('_oc_cart_token');
+
+        $this->session()->regenerate(false);
         $this->session()->set('_customer_id', $customerId);
+
+        if (is_array($preservedCart) && !empty($preservedCart)) {
+            $this->session()->set('_cs_cart', $preservedCart);
+        }
+        if (is_string($preservedCartToken) && $preservedCartToken !== '') {
+            $this->session()->set('_oc_cart_token', $preservedCartToken);
+        }
+
+        (new CartService())->syncOnLogin($customerId);
     }
 
     /**
@@ -244,8 +257,9 @@ class CustomerAuthService
             $model = new CustomerModel();
             $model->update((int)$id, ['remember_token' => null]);
         }
+        (new CartService())->clearLocalStateForLogout();
         $this->session()->remove('_customer_id');
-        $this->session()->regenerate(true);
+        $this->session()->regenerate(false);
         setcookie('oc_customer_remember', '', [
             'expires'  => time() - 3600,
             'path'     => '/',

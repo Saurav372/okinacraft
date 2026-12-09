@@ -95,8 +95,23 @@ class WishlistController extends BaseController
             return $this->response->setJSON(['ok' => false, 'error' => 'Not authenticated.']);
         }
 
-        $raw = $this->request->getJSON(true) ?: $this->request->getPost('product_ids');
-        $productIds = is_array($raw) ? ($raw['product_ids'] ?? $raw) : [];
+        $productIds = [];
+        $postIds = $this->request->getPost('product_ids');
+        if (is_array($postIds)) {
+            $productIds = $postIds;
+        } elseif (is_string($postIds) && $postIds !== '') {
+            $decoded = json_decode($postIds, true);
+            $productIds = is_array($decoded) ? $decoded : explode(',', $postIds);
+        } elseif (str_contains($this->request->getHeaderLine('Content-Type'), 'application/json')) {
+            try {
+                $raw = $this->request->getJSON(true);
+                if (is_array($raw)) {
+                    $productIds = $raw['product_ids'] ?? $raw;
+                }
+            } catch (\Throwable $e) {
+                $productIds = [];
+            }
+        }
 
         $wishlistModel = new CustomerWishlistModel();
         $syncedIds = $wishlistModel->syncGuestItems((int)$customer['id'], (array)$productIds);

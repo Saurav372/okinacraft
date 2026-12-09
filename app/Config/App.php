@@ -35,24 +35,31 @@ class App extends BaseConfig
     {
         parent::__construct();
 
-        // Auto-detect and enforce https on live server
+        // Auto-detect active scheme and host so redirects never bounce across origins and drop session cookies
         if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST'])) {
             $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
                 || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
                 || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
                 || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] === 'on');
 
-            if ($isHttps) {
+            $host = (string)$_SERVER['HTTP_HOST'];
+            $hostOnly = strtolower(explode(':', $host)[0]);
+            $allowedHosts = array_map('strtolower', $this->allowedHostnames);
+            $isAllowed = in_array($hostOnly, $allowedHosts, true)
+                || $hostOnly === 'localhost'
+                || $hostOnly === '127.0.0.1';
+
+            if ($isAllowed) {
+                $proto = $isHttps ? 'https://' : 'http://';
+                $basePath = (string)(parse_url($this->baseURL, PHP_URL_PATH) ?: '/');
+                $basePath = '/' . ltrim($basePath, '/');
+                if (!str_ends_with($basePath, '/')) {
+                    $basePath .= '/';
+                }
+                $this->baseURL = $proto . $host . $basePath;
+            } elseif ($isHttps) {
                 // Prevent Mixed Content: always serve https assets when page is loaded on https
                 $this->baseURL = preg_replace('#^http://#i', 'https://', $this->baseURL);
-            }
-
-            $host = (string)$_SERVER['HTTP_HOST'];
-            $isLocal = str_contains($this->baseURL, 'localhost') || str_contains($this->baseURL, '127.0.0.1');
-
-            if ($isLocal && !str_contains($host, 'localhost') && !str_contains($host, '127.0.0.1')) {
-                $proto = $isHttps ? 'https://' : 'http://';
-                $this->baseURL = $proto . $host . '/';
             }
         }
     }

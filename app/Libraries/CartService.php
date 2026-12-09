@@ -7,15 +7,286 @@ use Config\Database;
 class CartService
 {
     private const SESSION_KEY = '_cs_cart';
+    private const TOKEN_SESSION_KEY = '_oc_cart_token';
+    private const TOKEN_COOKIE = 'oc_cart_token';
+    private static bool $tableReady = false;
 
     private function session()
     {
         return \Config\Services::session();
     }
 
+    private function isHttps(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
+            || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] === 'on');
+    }
+
+    private function ensureTable(): void
+    {
+        if (self::$tableReady) {
+            return;
+        }
+        CatalogService::ensureBootstrapped();
+        try {
+            $db = Database::connect();
+            if (!$db->tableExists('saved_carts')) {
+                $forge = \Config\Database::forge();
+                $forge->addField([
+                    'id'          => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
+                    'cart_token'  => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'customer_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+                    'items_json'  => ['type' => 'TEXT', 'null' => true],
+                    'updated_at'  => ['type' => 'DATETIME', 'null' => true],
+                ]);
+                $forge->addKey('id', true);
+                $forge->addKey('cart_token');
+                $forge->addKey('customer_id');
+                $forge->createTable('saved_carts', true);
+            }
+            self::$tableReady = true;
+        } catch (\Throwable $e) {
+            log_message('error', 'Cart table ensure error: ' . $e->getMessage());
+        }
+    }
+
+    private function getCustomerId(): ?int
+    {
+        $id = (int)$this->session()->get('_customer_id');
+        return $id > 0 ? $id : null;
+    }
+
+    private function setTokenCookie(string $token, int $ttlSeconds): void
+    {
+        if (PHP_SAPI === 'cli' || headers_sent()) {
+            return;
+        }
+        setcookie(self::TOKEN_COOKIE, $token, [
+            'expires'  => $ttlSeconds > 0 ? (time() + $ttlSeconds) : (time() - 3600),
+            'path'     => '/',
+            'secure'   => $this->isHttps(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    private function getCartToken(bool $create = false): ?string
+    {
+        $sessToken = (string)$this->session()->get(self::TOKEN_SESSION_KEY);
+        if (preg_match('/\A[a-f0-9]{32,64}\z/', $sessToken) === 1) {
+            return $sessToken;
+        }
+
+        $cookieToken = (string)($_COOKIE[self::TOKEN_COOKIE] ?? '');
+        if (preg_match('/\A[a-f0-9]{32,64}\z/', $cookieToken) === 1) {
+            $this->session()->set(self::TOKEN_SESSION_KEY, $cookieToken);
+            return $cookieToken;
+        }
+
+        if (!$create) {
+            return null;
+        }
+
+        $token = bin2hex(random_bytes(24));
+        $_COOKIE[self::TOKEN_COOKIE] = $token;
+        $this->session()->set(self::TOKEN_SESSION_KEY, $token);
+        $this->setTokenCookie($token, 86400 * 30);
+        return $token;
+    }
+
+    private function decodeItems(?string $json): array
+    {
+        if ($json === null || $json === '') {
+            return [];
+        }
+        $decoded = json_decode($json, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $clean = [];
+        foreach ($decoded as $k => $row) {
+            if (!is_array($row) || empty($row['product_id'])) {
+                continue;
+            }
+            $itemKey = (string)($row['key'] ?? $k);
+            $clean[$itemKey] = [
+                'key'                => $itemKey,
+                'product_id'         => (int)$row['product_id'],
+                'variant_id'         => (int)($row['variant_id'] ?? 0),
+                'quantity'           => max(1, min(10000, (int)($row['quantity'] ?? 1))),
+                'custom_design_path' => (string)($row['custom_design_path'] ?? ''),
+                'custom_note'        => (string)($row['custom_note'] ?? ''),
+                'variant_image'      => (string)($row['variant_image'] ?? ''),
+            ];
+        }
+        return $clean;
+    }
+
+    private function loadFromDbByCustomer(int $customerId): array
+    {
+        $this->ensureTable();
+        try {
+            $row = Database::connect()->table('saved_carts')
+                ->where('customer_id', $customerId)
+                ->orderBy('id', 'DESC')
+                ->get()
+                ->getRowArray();
+            return $this->decodeItems($row['items_json'] ?? null);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    private function loadFromDbByToken(string $token, bool $guestOnly = false): array
+    {
+        $this->ensureTable();
+        try {
+            $builder = Database::connect()->table('saved_carts')->where('cart_token', $token);
+            if ($guestOnly) {
+                $builder->where('customer_id IS NULL');
+            }
+            $row = $builder->orderBy('id', 'DESC')->get()->getRowArray();
+            return $this->decodeItems($row['items_json'] ?? null);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    private function persistToDb(array $items, ?int $customerId, ?string $token): void
+    {
+        $this->ensureTable();
+        $db = Database::connect();
+        $now = date('Y-m-d H:i:s');
+        $json = json_encode($items);
+
+        try {
+            if ($customerId !== null) {
+                $existing = $db->table('saved_carts')->where('customer_id', $customerId)->orderBy('id', 'DESC')->get()->getRowArray();
+                if ($existing) {
+                    $db->table('saved_carts')->where('id', (int)$existing['id'])->update([
+                        'cart_token' => $token ?: $existing['cart_token'],
+                        'items_json' => $json,
+                        'updated_at' => $now,
+                    ]);
+                } elseif (!empty($items)) {
+                    $db->table('saved_carts')->insert([
+                        'cart_token'  => $token,
+                        'customer_id' => $customerId,
+                        'items_json'  => $json,
+                        'updated_at'  => $now,
+                    ]);
+                }
+
+                if ($token !== null) {
+                    $db->table('saved_carts')->where('cart_token', $token)->where('customer_id IS NULL')->delete();
+                }
+                return;
+            }
+
+            if ($token !== null) {
+                $existing = $db->table('saved_carts')->where('cart_token', $token)->where('customer_id IS NULL')->orderBy('id', 'DESC')->get()->getRowArray();
+                if ($existing) {
+                    $db->table('saved_carts')->where('id', (int)$existing['id'])->update([
+                        'items_json' => $json,
+                        'updated_at' => $now,
+                    ]);
+                } elseif (!empty($items)) {
+                    $db->table('saved_carts')->insert([
+                        'cart_token'  => $token,
+                        'customer_id' => null,
+                        'items_json'  => $json,
+                        'updated_at'  => $now,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Cart persist error: ' . $e->getMessage());
+        }
+    }
+
+    private function saveItems(array $items): void
+    {
+        $this->session()->set(self::SESSION_KEY, $items);
+        $customerId = $this->getCustomerId();
+        $token = $this->getCartToken(!empty($items));
+        $this->persistToDb($items, $customerId, $token);
+    }
+
     public function rawItems(): array
     {
-        return $this->session()->get(self::SESSION_KEY) ?? [];
+        $sessionItems = $this->session()->get(self::SESSION_KEY);
+        if (is_array($sessionItems) && !empty($sessionItems)) {
+            return $sessionItems;
+        }
+
+        // Recover cart from persistent DB store if PHP session was newly created/rotated
+        $recovered = [];
+        $customerId = $this->getCustomerId();
+        if ($customerId !== null) {
+            $recovered = $this->loadFromDbByCustomer($customerId);
+        }
+
+        $token = $this->getCartToken(false);
+        if (empty($recovered) && $token !== null) {
+            $recovered = $this->loadFromDbByToken($token, $customerId === null);
+        }
+
+        if (!empty($recovered)) {
+            $this->session()->set(self::SESSION_KEY, $recovered);
+            return $recovered;
+        }
+
+        return is_array($sessionItems) ? $sessionItems : [];
+    }
+
+    /**
+     * Merge guest cart items (session + token cookie) into logged-in customer's saved cart.
+     */
+    public function syncOnLogin(int $customerId): void
+    {
+        if ($customerId <= 0) {
+            return;
+        }
+
+        $guestSessionItems = $this->session()->get(self::SESSION_KEY);
+        $guestItems = (is_array($guestSessionItems) && !empty($guestSessionItems)) ? $guestSessionItems : [];
+
+        $token = $this->getCartToken(false);
+        if (empty($guestItems) && $token !== null) {
+            $guestItems = $this->loadFromDbByToken($token, true);
+        }
+
+        $customerDbItems = $this->loadFromDbByCustomer($customerId);
+        $merged = $customerDbItems;
+
+        foreach ($guestItems as $key => $item) {
+            $itemKey = (string)($item['key'] ?? $key);
+            if (isset($merged[$itemKey])) {
+                $merged[$itemKey]['quantity'] = min(10000, (int)$merged[$itemKey]['quantity'] + (int)($item['quantity'] ?? 1));
+                if (!empty($item['variant_image'])) {
+                    $merged[$itemKey]['variant_image'] = $item['variant_image'];
+                }
+            } else {
+                $merged[$itemKey] = $item;
+            }
+        }
+
+        $token = $this->getCartToken(!empty($merged));
+        $this->session()->set(self::SESSION_KEY, $merged);
+        $this->persistToDb($merged, $customerId, $token);
+    }
+
+    /**
+     * Clear browser-side cart state on logout without deleting saved DB cart for that customer.
+     */
+    public function clearLocalStateForLogout(): void
+    {
+        $this->session()->remove(self::SESSION_KEY);
+        $this->session()->remove(self::TOKEN_SESSION_KEY);
+        unset($_COOKIE[self::TOKEN_COOKIE]);
+        $this->setTokenCookie('', 0);
     }
 
     public function count(): int
@@ -88,7 +359,7 @@ class CartService
                 'variant_image'      => $variantImage,
             ];
         }
-        $this->session()->set(self::SESSION_KEY, $items);
+        $this->saveItems($items);
 
         $summary = $this->summary();
         $addedItem = null;
@@ -117,7 +388,7 @@ class CartService
         } else {
             $items[$key]['quantity'] = min(10000, $quantity);
         }
-        $this->session()->set(self::SESSION_KEY, $items);
+        $this->saveItems($items);
         return ['ok' => true, 'cart' => $this->summary()];
     }
 
@@ -125,13 +396,13 @@ class CartService
     {
         $items = $this->rawItems();
         unset($items[$key]);
-        $this->session()->set(self::SESSION_KEY, $items);
+        $this->saveItems($items);
         return ['ok' => true, 'cart' => $this->summary()];
     }
 
     public function clear(): void
     {
-        $this->session()->remove(self::SESSION_KEY);
+        $this->saveItems([]);
     }
 
     public function summary(): array

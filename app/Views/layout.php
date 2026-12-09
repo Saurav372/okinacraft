@@ -5,11 +5,11 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
 $whatsappPrefill = store_setting('whatsapp_prefill', 'Hi Okina Craft, I need help with a product or order.');
 $instagram = store_setting('instagram_handle', 'okina_craft');
 $businessAddress = store_setting('business_address', 'Ground Floor, Property No. 3, Khasra No. 31/2, Street No. 10, Surender Colony, Jharoda Majra Part-2, New Delhi, North Delhi, Delhi - 110084, India.');
+$customerAuth = new \App\Libraries\CustomerAuthService();
+$currentCustomer = $customerAuth->customer();
 $cartCount = (new \App\Libraries\CartService())->count();
 $activeNav = $activeNav ?? '';
 $session = session();
-$customerAuth = new \App\Libraries\CustomerAuthService();
-$currentCustomer = $customerAuth->customer();
 $wishlistCount = $currentCustomer ? count((new \App\Models\CustomerWishlistModel())->getProductIds((int)$currentCustomer['id'])) : 0;
 
 // Asset Cache Busting (Automatically forces mobile and desktop browsers to load fresh assets on change)

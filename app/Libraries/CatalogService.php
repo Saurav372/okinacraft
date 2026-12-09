@@ -126,6 +126,20 @@ class CatalogService
                 $forge->createTable('customer_wishlists', true);
             }
 
+            if (!$db->tableExists('saved_carts')) {
+                $forge->addField([
+                    'id'          => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
+                    'cart_token'  => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'customer_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+                    'items_json'  => ['type' => 'TEXT', 'null' => true],
+                    'updated_at'  => ['type' => 'DATETIME', 'null' => true],
+                ]);
+                $forge->addKey('id', true);
+                $forge->addKey('cart_token');
+                $forge->addKey('customer_id');
+                $forge->createTable('saved_carts', true);
+            }
+
             $itemFields = $db->getFieldNames('order_items');
             if ($itemFields && !in_array('gst_rate', $itemFields, true)) {
                 $forge->addColumn('order_items', [
