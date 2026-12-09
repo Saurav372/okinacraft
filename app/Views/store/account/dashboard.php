@@ -165,6 +165,8 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
                   <?php
                     $canResumeCheckout = (($order['order_status'] ?? '') === 'pending')
                       && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+                    $canRequestCancel = in_array((string)($order['order_status'] ?? ''), ['pending', 'confirmed'], true)
+                      && (($order['payment_status'] ?? '') === 'paid');
                   ?>
                   <?php if ($canResumeCheckout): ?>
                     <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">
@@ -186,6 +188,10 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
                         Cancel Order
                       </button>
                     </form>
+                  <?php elseif ($canRequestCancel): ?>
+                    <a href="https://wa.me/<?= e($whatsappNo) ?>?text=<?= rawurlencode('Hi Okina Craft! I would like to request cancellation and refund for my paid order #' . $order['order_number'] . ' (Total: ' . money_short_inr($order['total']) . ').') ?>" target="_blank" rel="noopener noreferrer" class="button button--secondary" style="padding: 0.6rem 1.2rem; font-size: 1.3rem; border-radius: 6px; color: #b45309; border-color: #fde68a; background: #fffbeb;">
+                      Request Cancellation
+                    </a>
                   <?php endif; ?>
                   <a href="<?= base_url('/account/orders/' . (int)$order['id']) ?>" class="button button--secondary" style="padding: 0.6rem 1.2rem; font-size: 1.3rem; border-radius: 6px;">
                     Order Details & Invoice

@@ -176,17 +176,23 @@ class StoreController extends BaseController
         $customer = $customerAuth->customer();
         $addrModel = new \App\Models\CustomerAddressModel();
         $defaultAddr = $addrModel->getDefault((int)$customer['id']);
+        $lastOrder = null;
+        if (!$defaultAddr) {
+            $lastOrder = (new OrderModel())->where('customer_id', (int)$customer['id'])->orderBy('id', 'DESC')->first();
+        }
 
         $old = session()->getFlashdata('checkout_old') ?? [];
         if (empty($old)) {
             $old = [
-                'name'    => $customer['name'] ?? '',
-                'email'   => $customer['email'] ?? '',
-                'phone'   => $customer['phone'] ?? '',
-                'address' => $defaultAddr['address_line'] ?? '',
-                'city'    => $defaultAddr['city'] ?? '',
-                'state'   => $defaultAddr['state'] ?? '',
-                'pincode' => $defaultAddr['pincode'] ?? '',
+                'name'          => ($defaultAddr['full_name'] ?? '') !== '' ? $defaultAddr['full_name'] : ($customer['name'] ?? ''),
+                'email'         => $customer['email'] ?? '',
+                'phone'         => ($defaultAddr['phone'] ?? '') !== '' ? $defaultAddr['phone'] : ($customer['phone'] ?? ''),
+                'address'       => $defaultAddr['address_line'] ?? ($lastOrder['shipping_address'] ?? ''),
+                'city'          => $defaultAddr['city'] ?? ($lastOrder['shipping_city'] ?? ''),
+                'state'         => $defaultAddr['state'] ?? ($lastOrder['shipping_state'] ?? ''),
+                'pincode'       => $defaultAddr['pincode'] ?? ($lastOrder['shipping_pincode'] ?? ''),
+                'business_name' => $lastOrder['business_name'] ?? '',
+                'gst_number'    => $lastOrder['gst_number'] ?? '',
             ];
         }
 
@@ -314,6 +320,41 @@ class StoreController extends BaseController
 
             $db->transComplete();
             $this->cart->clear();
+
+            // Save shipping address to customer's Saved Addresses (avoiding duplicates)
+            if ($customerId) {
+                try {
+                    $addrModel = new \App\Models\CustomerAddressModel();
+                    $existingAddrs = $addrModel->getByCustomer((int)$customerId);
+                    $norm = static fn(string $s): string => strtolower(preg_replace('/\s+/', ' ', trim($s)));
+                    $alreadySaved = false;
+                    foreach ($existingAddrs as $ea) {
+                        if (
+                            $norm((string)$ea['address_line']) === $norm($data['address'])
+                            && $norm((string)$ea['city']) === $norm($data['city'])
+                            && $norm((string)$ea['state']) === $norm($data['state'])
+                            && trim((string)$ea['pincode']) === $data['pincode']
+                        ) {
+                            $alreadySaved = true;
+                            break;
+                        }
+                    }
+                    if (!$alreadySaved) {
+                        $addrModel->insert([
+                            'customer_id'  => (int)$customerId,
+                            'full_name'    => $data['name'],
+                            'phone'        => $data['phone'],
+                            'address_line' => $data['address'],
+                            'city'         => $data['city'],
+                            'state'        => $data['state'],
+                            'pincode'      => $data['pincode'],
+                            'is_default'   => empty($existingAddrs) ? 1 : 0,
+                        ]);
+                    }
+                } catch (\Throwable $addrEx) {
+                    log_message('error', 'Auto-save checkout address error: ' . $addrEx->getMessage());
+                }
+            }
 
             $recent = session()->get('_recent_orders') ?? [];
             $recent[] = $orderNumber;
