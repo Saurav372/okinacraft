@@ -38,10 +38,10 @@ class CatalogService
         }
     }
 
-    private static function ensureSchemaUpgrades($db): void
+    private static function ensureSchemaUpgrades(\CodeIgniter\Database\BaseConnection $db): void
     {
         try {
-            $forge = \Config\Database::forge();
+            $forge = Database::forge();
             $fields = $db->getFieldNames('products');
             if ($fields && !in_array('enable_bulk_pricing', $fields, true)) {
                 $forge->addColumn('products', [
@@ -73,6 +73,16 @@ class CatalogService
             if ($orderFields && !in_array('customer_id', $orderFields, true)) {
                 $forge->addColumn('orders', [
                     'customer_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+                ]);
+            }
+            if ($orderFields && !in_array('business_name', $orderFields, true)) {
+                $forge->addColumn('orders', [
+                    'business_name' => ['type' => 'VARCHAR', 'constraint' => 150, 'null' => true],
+                ]);
+            }
+            if ($orderFields && !in_array('gst_number', $orderFields, true)) {
+                $forge->addColumn('orders', [
+                    'gst_number' => ['type' => 'VARCHAR', 'constraint' => 20, 'null' => true],
                 ]);
             }
 

@@ -159,11 +159,57 @@ class CustomerAccountController extends BaseController
             'state'          => $order['shipping_state'] ?? '',
             'pincode'        => $order['shipping_pincode'] ?? '',
             'note'           => $order['customer_note'] ?? '',
+            'business_name'  => $order['business_name'] ?? '',
+            'gst_number'     => $order['gst_number'] ?? '',
             'payment_method' => $order['payment_method'] ?? 'upi',
         ]);
         session()->set('_retrying_order_id', $id);
 
+        if ($this->request->getPost('target') === 'cart') {
+            session()->setFlashdata('info', 'Order items loaded into your cart. Update quantities or remove items, then proceed to checkout.');
+            return redirect()->to('/cart');
+        }
+
         return redirect()->to('/checkout');
+    }
+
+    /**
+     * Cancel a Pending / Unpaid Order from Customer Account
+     */
+    public function cancelOrder(int $id)
+    {
+        $customer = $this->auth->customer();
+        if (!$customer) {
+            return redirect()->to('/account/login');
+        }
+
+        $orderModel = new OrderModel();
+        $order = $orderModel->find($id);
+
+        if (!$order || ((int)($order['customer_id'] ?? 0) !== (int)$customer['id'] && strtolower((string)$order['customer_email']) !== strtolower((string)$customer['email']))) {
+            session()->setFlashdata('error', 'Order not found or access denied.');
+            return redirect()->to('/account');
+        }
+
+        $isCancellable = (($order['order_status'] ?? '') === 'pending')
+            && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+        if (!$isCancellable) {
+            session()->setFlashdata('error', 'Only pending unpaid orders can be cancelled here. Please contact WhatsApp support for assistance.');
+            return redirect()->to('/account/orders/' . $id);
+        }
+
+        $orderModel->update($id, [
+            'order_status'   => 'cancelled',
+            'payment_status' => 'cancelled',
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ]);
+
+        if ((int)session()->get('_retrying_order_id') === $id) {
+            session()->remove('_retrying_order_id');
+        }
+
+        session()->setFlashdata('success', 'Order #' . $order['order_number'] . ' has been cancelled.');
+        return redirect()->to('/account');
     }
 
     /**

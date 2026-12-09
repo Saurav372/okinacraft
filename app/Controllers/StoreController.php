@@ -224,6 +224,8 @@ class StoreController extends BaseController
             'pincode'        => trim((string)$this->request->getPost('pincode')),
             'payment_method' => $paymentMethod,
             'note'           => trim((string)$this->request->getPost('note')),
+            'business_name'  => trim((string)$this->request->getPost('business_name')),
+            'gst_number'     => strtoupper(trim((string)$this->request->getPost('gst_number'))),
         ];
 
         $errors = [];
@@ -234,6 +236,9 @@ class StoreController extends BaseController
         if ($data['city'] === '') $errors[] = 'City is required.';
         if ($data['state'] === '') $errors[] = 'State is required.';
         if (!preg_match('/^\d{6}$/', $data['pincode'])) $errors[] = 'Valid 6-digit PIN code is required.';
+        if ($data['gst_number'] !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', $data['gst_number'])) {
+            $errors[] = 'Please enter a valid 15-character GSTIN (e.g., 27AABCU9603R1ZM) or leave it blank.';
+        }
 
         if ($errors) {
             session()->setFlashdata('checkout_old', $data);
@@ -267,6 +272,8 @@ class StoreController extends BaseController
                 'shipping_cost'    => (float)$cartSummary['shipping'],
                 'total'            => (float)$cartSummary['total'],
                 'customer_note'    => $data['note'],
+                'business_name'    => $data['business_name'] !== '' ? $data['business_name'] : null,
+                'gst_number'       => $data['gst_number'] !== '' ? $data['gst_number'] : null,
                 'created_at'       => date('Y-m-d H:i:s'),
                 'updated_at'       => date('Y-m-d H:i:s'),
             ]);
@@ -295,7 +302,7 @@ class StoreController extends BaseController
             $retryOrderId = (int)session()->get('_retrying_order_id');
             if ($retryOrderId > 0 && $retryOrderId !== $orderId) {
                 $oldOrder = $orderModel->find($retryOrderId);
-                if ($oldOrder && ($oldOrder['order_status'] ?? '') === 'pending' && (int)($oldOrder['customer_id'] ?? 0) === (int)$customer['id']) {
+                if ($oldOrder && ($oldOrder['order_status'] ?? '') === 'pending' && (int)($oldOrder['customer_id'] ?? 0) === (int)$customerId) {
                     $orderModel->update($retryOrderId, [
                         'order_status'   => 'cancelled',
                         'payment_status' => 'replaced',

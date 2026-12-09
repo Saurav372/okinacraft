@@ -14,6 +14,7 @@ class OrderModel extends Model
         'shipping_address', 'shipping_city', 'shipping_state', 'shipping_pincode',
         'payment_method', 'payment_status', 'order_status',
         'subtotal', 'tax_amount', 'shipping_cost', 'total', 'customer_note',
+        'business_name', 'gst_number',
         'tracking_number', 'created_at', 'updated_at'
     ];
 }

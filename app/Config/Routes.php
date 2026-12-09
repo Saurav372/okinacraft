@@ -48,6 +48,7 @@ $routes->group('account', ['filter' => 'customerauth'], static function ($routes
     $routes->get('/', 'CustomerAccountController::dashboard');
     $routes->get('orders/(:num)', 'CustomerAccountController::orderDetail/$1');
     $routes->post('orders/(:num)/checkout', 'CustomerAccountController::resumeOrderCheckout/$1');
+    $routes->post('orders/(:num)/cancel', 'CustomerAccountController::cancelOrder/$1');
     $routes->post('addresses', 'CustomerAccountController::addressSave');
     $routes->post('addresses/(:num)/delete', 'CustomerAccountController::addressDelete/$1');
     $routes->post('addresses/(:num)/default', 'CustomerAccountController::addressSetDefault/$1');

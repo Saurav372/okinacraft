@@ -110,6 +110,12 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
           Delivery Destination
         </div>
         <strong><?= e($order['customer_name']) ?></strong><br>
+        <?php if (!empty($order['business_name'])): ?>
+          Business: <strong><?= e($order['business_name']) ?></strong><br>
+        <?php endif; ?>
+        <?php if (!empty($order['gst_number'])): ?>
+          GSTIN: <strong style="font-family: monospace;"><?= e($order['gst_number']) ?></strong><br>
+        <?php endif; ?>
         <?= nl2br(e($order['shipping_address'])) ?><br>
         <?= e($order['shipping_city']) ?>, <?= e($order['shipping_state']) ?> - <?= e($order['shipping_pincode']) ?><br>
         Phone: +91 <?= e($order['customer_phone']) ?>
@@ -126,6 +132,19 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
             <?= csrf_field() ?>
             <button type="submit" class="button" style="background: #e83535; border-color: #e83535; color: #fff; border-radius: 8px; font-weight: 700;">
               Complete Checkout &rarr;
+            </button>
+          </form>
+          <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">
+            <?= csrf_field() ?>
+            <input type="hidden" name="target" value="cart">
+            <button type="submit" class="button button--secondary" style="border-radius: 8px;">
+              Edit Items in Cart
+            </button>
+          </form>
+          <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/cancel') ?>" method="post" style="margin: 0;" onsubmit="return confirm('Are you sure you want to cancel this pending order?');">
+            <?= csrf_field() ?>
+            <button type="submit" class="button button--secondary" style="border-radius: 8px; color: #dc2626; border-color: #fecaca;">
+              Cancel Order
             </button>
           </form>
         <?php endif; ?>

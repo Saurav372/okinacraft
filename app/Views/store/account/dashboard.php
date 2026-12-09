@@ -173,6 +173,19 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
                         Complete Checkout &rarr;
                       </button>
                     </form>
+                    <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="target" value="cart">
+                      <button type="submit" class="button button--secondary" style="padding: 0.6rem 1.2rem; font-size: 1.3rem; border-radius: 6px;">
+                        Edit Items
+                      </button>
+                    </form>
+                    <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/cancel') ?>" method="post" style="margin: 0;" onsubmit="return confirm('Cancel this pending order?');">
+                      <?= csrf_field() ?>
+                      <button type="submit" class="button button--secondary" style="padding: 0.6rem 1.2rem; font-size: 1.3rem; border-radius: 6px; color: #dc2626; border-color: #fecaca;">
+                        Cancel Order
+                      </button>
+                    </form>
                   <?php endif; ?>
                   <a href="<?= base_url('/account/orders/' . (int)$order['id']) ?>" class="button button--secondary" style="padding: 0.6rem 1.2rem; font-size: 1.3rem; border-radius: 6px;">
                     Order Details & Invoice

@@ -69,6 +69,17 @@ $old = $old ?? [];
           </div>
         </div>
 
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="form-label" for="co-business">Business / Company Name (Optional)</label>
+            <input id="co-business" name="business_name" type="text" maxlength="150" class="field__input" value="<?= e($old['business_name'] ?? '') ?>" placeholder="For GST invoice (if applicable)">
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="co-gst">GST Number (Optional)</label>
+            <input id="co-gst" name="gst_number" type="text" maxlength="15" class="field__input" style="text-transform:uppercase;" value="<?= e($old['gst_number'] ?? '') ?>" placeholder="15-digit GSTIN (e.g., 27AABCU9603R1ZM)">
+          </div>
+        </div>
+
         <h2 class="h2" style="margin: 2.6rem 0 1.4rem;">Payment Method</h2>
 
         <label class="payment-option">

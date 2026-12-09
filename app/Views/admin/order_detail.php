@@ -184,6 +184,20 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
                 </div>
               </div>
 
+              <?php if (!empty($order['business_name']) || !empty($order['gst_number'])): ?>
+                <div class="col-12">
+                  <div class="bg-light p-3 rounded text-dark border">
+                    <div class="text-secondary small fw-medium mb-1">GST Billing Details</div>
+                    <?php if (!empty($order['business_name'])): ?>
+                      <div>Business Name: <strong><?= e($order['business_name']) ?></strong></div>
+                    <?php endif; ?>
+                    <?php if (!empty($order['gst_number'])): ?>
+                      <div>GSTIN: <strong class="font-monospace"><?= e($order['gst_number']) ?></strong></div>
+                    <?php endif; ?>
+                  </div>
+                </div>
+              <?php endif; ?>
+
               <?php if (!empty($order['customer_note'])): ?>
                 <div class="col-12">
                   <div class="alert alert-info mb-0">
