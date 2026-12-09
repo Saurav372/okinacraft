@@ -102,6 +102,71 @@ class CustomerAccountController extends BaseController
     }
 
     /**
+     * Resume Checkout for a Pending / Unpaid Order
+     */
+    public function resumeOrderCheckout(int $id)
+    {
+        $customer = $this->auth->customer();
+        if (!$customer) {
+            return redirect()->to('/account/login');
+        }
+
+        $orderModel = new OrderModel();
+        $order = $orderModel->find($id);
+
+        if (!$order || ((int)($order['customer_id'] ?? 0) !== (int)$customer['id'] && strtolower((string)$order['customer_email']) !== strtolower((string)$customer['email']))) {
+            session()->setFlashdata('error', 'Order not found or access denied.');
+            return redirect()->to('/account');
+        }
+
+        $isResumable = (($order['order_status'] ?? '') === 'pending')
+            && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+        if (!$isResumable) {
+            session()->setFlashdata('info', 'This order is already processed and cannot be checked out again.');
+            return redirect()->to('/account/orders/' . $id);
+        }
+
+        $orderItems = (new OrderItemModel())->where('order_id', $id)->findAll();
+        if (empty($orderItems)) {
+            session()->setFlashdata('error', 'No items found on this order.');
+            return redirect()->to('/account/orders/' . $id);
+        }
+
+        $cart = new \App\Libraries\CartService();
+        $cart->clear();
+        foreach ($orderItems as $it) {
+            $cart->add(
+                (int)$it['product_id'],
+                !empty($it['variant_id']) ? (int)$it['variant_id'] : null,
+                max(1, (int)$it['quantity']),
+                (string)($it['custom_design_path'] ?? ''),
+                (string)($it['custom_note'] ?? ''),
+                (string)($it['image_src'] ?? '')
+            );
+        }
+
+        if ($cart->count() <= 0) {
+            session()->setFlashdata('error', 'Items from this order are no longer available.');
+            return redirect()->to('/account/orders/' . $id);
+        }
+
+        session()->setFlashdata('checkout_old', [
+            'name'           => $order['customer_name'] ?? '',
+            'email'          => $order['customer_email'] ?? '',
+            'phone'          => $order['customer_phone'] ?? '',
+            'address'        => $order['shipping_address'] ?? '',
+            'city'           => $order['shipping_city'] ?? '',
+            'state'          => $order['shipping_state'] ?? '',
+            'pincode'        => $order['shipping_pincode'] ?? '',
+            'note'           => $order['customer_note'] ?? '',
+            'payment_method' => $order['payment_method'] ?? 'upi',
+        ]);
+        session()->set('_retrying_order_id', $id);
+
+        return redirect()->to('/checkout');
+    }
+
+    /**
      * Save / Add Address
      */
     public function addressSave()

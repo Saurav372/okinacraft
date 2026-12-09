@@ -99,7 +99,7 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
           <span><?= (float)$order['shipping_cost'] == 0 ? '<strong style="color:#059669;">FREE</strong>' : e(money_short_inr($order['shipping_cost'])) ?></span>
         </div>
         <div style="display: flex; justify-content: space-between; padding-top: 1rem; border-top: 1px solid #e2e8f0; font-size: 1.8rem; font-weight: 700; color: #000;">
-          <span>Total Paid</span>
+          <span><?= ($order['payment_status'] ?? '') === 'paid' ? 'Total Paid' : 'Total Payable' ?></span>
           <span><?= e(money_format_inr($order['total'])) ?></span>
         </div>
       </div>
@@ -115,8 +115,20 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
         Phone: +91 <?= e($order['customer_phone']) ?>
       </div>
 
-      <!-- Support / Contact Button -->
-      <div style="display: flex; gap: 1rem; justify-content: center;">
+      <!-- Support / Checkout Action Buttons -->
+      <?php
+        $canResumeCheckout = (($order['order_status'] ?? '') === 'pending')
+          && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+      ?>
+      <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+        <?php if ($canResumeCheckout): ?>
+          <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">
+            <?= csrf_field() ?>
+            <button type="submit" class="button" style="background: #e83535; border-color: #e83535; color: #fff; border-radius: 8px; font-weight: 700;">
+              Complete Checkout &rarr;
+            </button>
+          </form>
+        <?php endif; ?>
         <a href="https://wa.me/<?= e($whatsappNo) ?>?text=<?= rawurlencode('Hi Okina Craft! Inquiry regarding my order #' . $order['order_number']) ?>" target="_blank" class="button" style="background: #059669; border-radius: 8px;">
           Need Help? Chat on WhatsApp
         </a>

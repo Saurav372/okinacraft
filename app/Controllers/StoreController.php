@@ -292,6 +292,19 @@ class StoreController extends BaseController
                 ]);
             }
 
+            $retryOrderId = (int)session()->get('_retrying_order_id');
+            if ($retryOrderId > 0 && $retryOrderId !== $orderId) {
+                $oldOrder = $orderModel->find($retryOrderId);
+                if ($oldOrder && ($oldOrder['order_status'] ?? '') === 'pending' && (int)($oldOrder['customer_id'] ?? 0) === (int)$customer['id']) {
+                    $orderModel->update($retryOrderId, [
+                        'order_status'   => 'cancelled',
+                        'payment_status' => 'replaced',
+                        'updated_at'     => date('Y-m-d H:i:s'),
+                    ]);
+                }
+                session()->remove('_retrying_order_id');
+            }
+
             $db->transComplete();
             $this->cart->clear();
 

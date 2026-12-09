@@ -161,7 +161,19 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
                   <?php endif; ?>
                 </div>
 
-                <div style="display: flex; gap: 0.8rem;">
+                <div style="display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: center;">
+                  <?php
+                    $canResumeCheckout = (($order['order_status'] ?? '') === 'pending')
+                      && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+                  ?>
+                  <?php if ($canResumeCheckout): ?>
+                    <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">
+                      <?= csrf_field() ?>
+                      <button type="submit" class="button" style="padding: 0.6rem 1.4rem; font-size: 1.3rem; border-radius: 6px; background: #e83535; border-color: #e83535; color: #fff; font-weight: 700;">
+                        Complete Checkout &rarr;
+                      </button>
+                    </form>
+                  <?php endif; ?>
                   <a href="<?= base_url('/account/orders/' . (int)$order['id']) ?>" class="button button--secondary" style="padding: 0.6rem 1.2rem; font-size: 1.3rem; border-radius: 6px;">
                     Order Details & Invoice
                   </a>
