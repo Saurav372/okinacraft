@@ -98,7 +98,7 @@
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="remove">
                     <input type="hidden" name="key" value="<?= e($item['key']) ?>">
-                    <button type="submit" class="link--underline" style="border:0;background:none;cursor:pointer;color:var(--color-muted);font:inherit;font-size:1.35rem;">Remove</button>
+                    <button type="submit" class="link--underline" style="border:0;background:none;cursor:pointer;color:#dc2626;font:inherit;font-size:1.35rem;font-weight:600;">Remove</button>
                   </form>
                 </div>
               </td>
