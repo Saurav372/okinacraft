@@ -143,12 +143,32 @@ $old = $old ?? [];
                 <img src="<?= base_url($item['image']) ?>" alt="<?= e($item['title']) ?>" style="width:6rem;height:6rem;object-fit:cover;border-radius:8px;background:#fff;border:1px solid rgba(0,0,0,0.08);flex-shrink:0;">
               <?php endif; ?>
               <div style="flex:1;min-width:0;">
-                <div style="font-size:1.4rem;color:#000;line-height:1.35;"><?= e($item['title']) ?></div>
-                <?php if ($item['variant_title'] !== ''): ?>
-                  <div style="font-size:1.25rem;color:var(--color-muted);"><?= e($item['variant_title']) ?></div>
+                <?php
+                  $qtyInt = (int)$item['quantity'];
+                  $pcsLabel = $qtyInt === 1 ? '1 pc' : $qtyInt . ' pcs';
+                  $optLabel = !empty($item['color_label']) ? (string)$item['color_label'] : (string)($item['variant_title'] ?? '');
+                ?>
+                <div style="font-size:1.4rem;color:#000;line-height:1.35;font-weight:600;"><?= e(product_short_title((string)$item['title'])) ?></div>
+                <div style="margin-top:0.35rem;">
+                  <span class="cart-drawer__pack-pill"><?= e($optLabel !== '' ? ($pcsLabel . ' / ' . $optLabel) : $pcsLabel) ?></span>
+                </div>
+                <div class="cart-drawer__logo-line" style="margin-top:0.3rem;">
+                  Logo: <?php if (!empty($item['custom_design_path'])): ?><strong class="is-uploaded">Uploaded</strong><?php else: ?><strong>To be shared after order</strong><?php endif; ?>
+                </div>
+                <?php if (!empty($item['size_breakdown']) && is_array($item['size_breakdown'])): ?>
+                  <div class="cart-drawer__size-grid" style="margin-top:0.35rem;">
+                    <?php foreach ($item['size_breakdown'] as $sz): ?>
+                      <span class="cart-drawer__size-pill"><?= e($sz['label']) ?>: <?= (int)$sz['qty'] ?></span>
+                    <?php endforeach; ?>
+                  </div>
                 <?php endif; ?>
-                <div style="font-size:1.25rem;color:var(--color-muted);">
-                  Qty: <?= (int)$item['quantity'] ?> &times; <?= e(money_short_inr($item['unit_price'])) ?>
+                <?php if (!empty($item['user_note'])): ?>
+                  <div style="font-size:1.2rem;color:var(--color-muted);margin-top:0.25rem;">
+                    Note: <?= e($item['user_note']) ?>
+                  </div>
+                <?php endif; ?>
+                <div style="font-size:1.2rem;color:var(--color-muted);margin-top:0.3rem;">
+                  <?= e(money_short_inr($item['unit_price'])) ?>/pc
                   <?php if (isset($item['gst_rate']) && (float)$item['gst_rate'] > 0): ?>
                     &middot; <span>Incl. <?= (float)$item['gst_rate'] ?>% GST</span>
                   <?php endif; ?>

@@ -50,6 +50,7 @@ class ApiController extends BaseController
                 $it['custom_design_url'] = !empty($it['custom_design_path']) ? base_url($it['custom_design_path']) : '';
                 $it['unit_price_formatted'] = money_clean_inr((float)($it['unit_price'] ?? 0));
                 $it['base_unit_price_formatted'] = money_clean_inr((float)($it['base_unit_price'] ?? 0));
+                $it['compare_line_total_formatted'] = money_clean_inr((float)($it['compare_line_total'] ?? $it['line_total'] ?? 0));
                 $it['line_total_formatted'] = money_clean_inr((float)($it['line_total'] ?? 0));
                 $it['savings_formatted'] = money_clean_inr((float)($it['savings'] ?? 0));
                 $totalSavings += (float)($it['savings'] ?? 0);

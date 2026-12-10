@@ -474,6 +474,54 @@ class CartService
                 $variantTitle = '';
             }
 
+            $colorLabel = trim((string)($variant['option1'] ?? ''));
+            if ($colorLabel === '' && $variantTitle !== '') {
+                $parts = explode('/', $variantTitle, 2);
+                $colorLabel = trim($parts[0]);
+            }
+
+            $rawCompare = (float)($variant['compare_at_price'] ?? ($product['compare_at_price'] ?? 0));
+            $compareUnitPrice = max($baseUnitPrice, $rawCompare);
+            $compareLineTotal = $compareUnitPrice * $qty;
+
+            $customNote = trim((string)($row['custom_note'] ?? ''));
+            $sizeBreakdown = [];
+            $userNote = $customNote;
+            if ($customNote !== '') {
+                $noteSegments = array_map('trim', explode('|', $customNote));
+                $remainingNotes = [];
+                foreach ($noteSegments as $seg) {
+                    if ($seg === '') {
+                        continue;
+                    }
+                    if (stripos($seg, 'Sizes:') === 0) {
+                        $sizesBody = trim(substr($seg, 6));
+                        foreach (explode(',', $sizesBody) as $sizeToken) {
+                            $sizeToken = trim($sizeToken);
+                            if (preg_match('/^(\d+)\s*[×x*]\s*(.+)$/u', $sizeToken, $m)) {
+                                $sizeBreakdown[] = [
+                                    'label' => trim($m[2]),
+                                    'qty'   => (int)$m[1],
+                                ];
+                            } elseif (preg_match('/^(.+?)\s*:\s*(\d+)$/u', $sizeToken, $m)) {
+                                $sizeBreakdown[] = [
+                                    'label' => trim($m[1]),
+                                    'qty'   => (int)$m[2],
+                                ];
+                            }
+                        }
+                    } elseif (stripos($seg, 'Note:') === 0) {
+                        $trimmedNote = trim(substr($seg, 5));
+                        if ($trimmedNote !== '') {
+                            $remainingNotes[] = $trimmedNote;
+                        }
+                    } else {
+                        $remainingNotes[] = $seg;
+                    }
+                }
+                $userNote = implode(' | ', $remainingNotes);
+            }
+
             $savings = max(0, ($baseUnitPrice - $unitPrice) * $qty);
 
             $hydrated[] = [
@@ -483,8 +531,11 @@ class CartService
                 'handle'                => $product['handle'],
                 'title'                 => $product['title'],
                 'variant_title'         => $variantTitle,
+                'color_label'           => $colorLabel,
                 'image'                 => $this->resolveVariantImage($product, $variant, (string)($row['variant_image'] ?? '')),
                 'base_unit_price'       => $baseUnitPrice,
+                'compare_unit_price'    => $compareUnitPrice,
+                'compare_line_total'    => $compareLineTotal,
                 'unit_price'            => $unitPrice,
                 'tier_discount_percent' => $tierDiscountPercent,
                 'is_bulk_discounted'    => ($tierDiscountPercent > 0 || $unitPrice < $baseUnitPrice),
@@ -497,7 +548,9 @@ class CartService
                 'tax_amount'            => $lineTax,
                 'free_delivery'         => (int)$product['free_delivery'],
                 'custom_design_path'    => (string)($row['custom_design_path'] ?? ''),
-                'custom_note'           => (string)($row['custom_note'] ?? ''),
+                'custom_note'           => $customNote,
+                'size_breakdown'        => $sizeBreakdown,
+                'user_note'             => $userNote,
             ];
         }
 

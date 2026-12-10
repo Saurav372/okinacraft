@@ -48,23 +48,36 @@
                     <?= $item['tier_discount_percent'] ?>% Volume Discount (Saved <?= e(money_format_inr($item['savings'])) ?>)
                   </div>
                 <?php endif; ?>
-                <?php if ($item['variant_title'] !== ''): ?>
-                  <div style="font-size:1.35rem;color:var(--color-muted);margin-top:0.3rem;">
-                    Option: <?= e($item['variant_title']) ?>
+                <?php
+                  $qtyInt = (int)$item['quantity'];
+                  $pcsLabel = $qtyInt === 1 ? '1 pc' : $qtyInt . ' pcs';
+                  $optLabel = !empty($item['color_label']) ? (string)$item['color_label'] : (string)($item['variant_title'] ?? '');
+                ?>
+                <div style="margin-top:0.5rem;">
+                  <span class="cart-drawer__pack-pill"><?= e($optLabel !== '' ? ($pcsLabel . ' / ' . $optLabel) : $pcsLabel) ?></span>
+                </div>
+                <div class="cart-drawer__logo-line" style="margin-top:0.45rem;">
+                  Logo: <?php if ($item['custom_design_path'] !== ''): ?><strong class="is-uploaded">Uploaded</strong><?php else: ?><strong>To be shared after order</strong><?php endif; ?>
+                </div>
+                <?php if (!empty($item['size_breakdown']) && is_array($item['size_breakdown'])): ?>
+                  <div class="cart-drawer__size-grid" style="max-width:34rem;margin-top:0.5rem;">
+                    <?php foreach ($item['size_breakdown'] as $sz): ?>
+                      <span class="cart-drawer__size-pill"><?= e($sz['label']) ?>: <?= (int)$sz['qty'] ?></span>
+                    <?php endforeach; ?>
                   </div>
                 <?php endif; ?>
                 <?php if (!empty($item['free_delivery'])): ?>
                   <span class="badge badge--free" style="margin-top:0.6rem;">FREE Delivery</span>
                 <?php endif; ?>
                 <?php if ($item['custom_design_path'] !== ''): ?>
-                  <div style="margin-top:0.8rem;display:flex;align-items:center;gap:0.8rem;font-size:1.3rem;">
-                    <img src="<?= base_url($item['custom_design_path']) ?>" alt="Custom design" style="width:4rem;height:4rem;object-fit:cover;border-radius:6px;border:1px solid rgba(0,0,0,0.15);">
-                    <span>Custom design attached</span>
+                  <div style="margin-top:0.6rem;display:flex;align-items:center;gap:0.8rem;font-size:1.25rem;color:var(--color-muted);">
+                    <img src="<?= base_url($item['custom_design_path']) ?>" alt="Custom design" style="width:3.6rem;height:3.6rem;object-fit:cover;border-radius:6px;border:1px solid rgba(0,0,0,0.15);">
+                    <span>Custom design preview</span>
                   </div>
                 <?php endif; ?>
-                <?php if ($item['custom_note'] !== ''): ?>
-                  <div style="font-size:1.3rem;color:var(--color-muted);margin-top:0.4rem;">
-                    Note: <?= e($item['custom_note']) ?>
+                <?php if (!empty($item['user_note'])): ?>
+                  <div style="font-size:1.25rem;color:var(--color-muted);margin-top:0.4rem;">
+                    Note: <?= e($item['user_note']) ?>
                   </div>
                 <?php endif; ?>
               </td>

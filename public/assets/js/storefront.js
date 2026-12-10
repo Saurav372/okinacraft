@@ -332,42 +332,64 @@
         const imgHtml = it.image_url
           ? `<a href="${escapeHtml(it.product_url)}" class="cart-drawer__thumb"><img src="${escapeHtml(it.image_url)}" alt="${escapeHtml(it.short_title || it.title)}" loading="lazy"></a>`
           : '';
-        const variantLine = it.variant_title ? `<div class="cart-drawer__meta">${escapeHtml(it.variant_title)}</div>` : '';
+        const qtyNum = Number(it.quantity || 1);
+        const pcsLabel = qtyNum === 1 ? '1 pc' : `${qtyNum} pcs`;
+        const optionLabel = it.color_label || it.variant_title || '';
+        const packColorPill = `<div class="cart-drawer__pack-row"><span class="cart-drawer__pack-pill">${escapeHtml(optionLabel ? `${pcsLabel} / ${optionLabel}` : pcsLabel)}</span></div>`;
+
+        const logoLine = it.custom_design_url
+          ? `<div class="cart-drawer__logo-line">Logo: <strong class="is-uploaded">Uploaded</strong></div>`
+          : `<div class="cart-drawer__logo-line">Logo: <strong>To be shared after order</strong></div>`;
+
+        const userNoteLine = it.user_note
+          ? `<div class="cart-drawer__note-line">Note: ${escapeHtml(it.user_note)}</div>`
+          : '';
+
+        const sizes = Array.isArray(it.size_breakdown) ? it.size_breakdown : [];
+        const sizeGridHtml = sizes.length
+          ? `<div class="cart-drawer__size-grid">${sizes.map((s) => `<span class="cart-drawer__size-pill">${escapeHtml(s.label)}: ${Number(s.qty || 0)}</span>`).join('')}</div>`
+          : '';
+
         const bulkBadge = it.is_bulk_discounted
           ? `<div class="cart-drawer__discount">${escapeHtml(it.tier_discount_percent)}% Volume Discount · Saved ${escapeHtml(it.savings_formatted)}</div>`
           : '';
-        const customBadge = (it.custom_design_url || it.custom_note)
-          ? `<div class="cart-drawer__custom">${it.custom_design_url ? 'Design attached' : ''}${it.custom_design_url && it.custom_note ? ' · ' : ''}${it.custom_note ? 'Note: ' + escapeHtml(it.custom_note) : ''}</div>`
+
+        const showCompare = Number(it.compare_line_total || 0) > Number(it.line_total || 0) + 0.01;
+        const comparePrice = showCompare
+          ? `<span class="cart-drawer__compare">${escapeHtml(it.compare_line_total_formatted)}</span>`
           : '';
-        const comparePrice = it.is_bulk_discounted && it.base_unit_price > it.unit_price
-          ? `<span class="cart-drawer__compare">${escapeHtml(it.base_unit_price_formatted)}</span>`
+
+        const stepperHtml = !sizes.length
+          ? `<div class="cart-drawer__stepper">
+               <button type="button" data-cart-qty-dec data-key="${escapeHtml(it.key)}" data-qty="${qtyNum}" aria-label="Decrease quantity">&minus;</button>
+               <span>${qtyNum}</span>
+               <button type="button" data-cart-qty-inc data-key="${escapeHtml(it.key)}" data-qty="${qtyNum}" aria-label="Increase quantity">&plus;</button>
+             </div>`
           : '';
 
         return `
           <div class="cart-drawer__item">
             ${imgHtml}
             <div class="cart-drawer__item-info">
-              <div class="cart-drawer__item-top">
-                <a href="${escapeHtml(it.product_url)}" class="cart-drawer__item-title">${escapeHtml(it.short_title || it.title)}</a>
-                <button type="button" class="cart-drawer__remove" data-cart-remove data-key="${escapeHtml(it.key)}" aria-label="Remove item" title="Remove">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                  </svg>
-                </button>
-              </div>
-              ${variantLine}
-              ${customBadge}
+              <a href="${escapeHtml(it.product_url)}" class="cart-drawer__item-title">${escapeHtml(it.short_title || it.title)}</a>
+              ${packColorPill}
+              ${logoLine}
+              ${userNoteLine}
+              ${sizeGridHtml}
               ${bulkBadge}
               <div class="cart-drawer__item-bottom">
-                <div class="cart-drawer__stepper">
-                  <button type="button" data-cart-qty-dec data-key="${escapeHtml(it.key)}" data-qty="${it.quantity}" aria-label="Decrease quantity">&minus;</button>
-                  <span>${it.quantity}</span>
-                  <button type="button" data-cart-qty-inc data-key="${escapeHtml(it.key)}" data-qty="${it.quantity}" aria-label="Increase quantity">&plus;</button>
-                </div>
                 <div class="cart-drawer__item-price">
                   ${comparePrice}
                   <span>${escapeHtml(it.line_total_formatted)}</span>
+                </div>
+                <div class="cart-drawer__item-actions">
+                  ${stepperHtml}
+                  <button type="button" class="cart-drawer__remove-btn" data-cart-remove data-key="${escapeHtml(it.key)}" aria-label="Remove item" title="Remove">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
                 </div>
               </div>
             </div>
