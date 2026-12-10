@@ -62,8 +62,8 @@ $old = $old ?? [];
         </div>
 
         <div class="form-row">
-          <label class="form-label" for="co-address">Full Shipping Address *</label>
-          <textarea id="co-address" name="address" class="textarea__input" style="min-height:8.5rem;" required placeholder="House/Flat No., Street, Landmark, Area"><?= e($old['address'] ?? '') ?></textarea>
+          <label class="form-label" for="co-address">Shipping Address *</label>
+          <textarea id="co-address" name="address" class="textarea__input" style="min-height:8.5rem;" required placeholder="House/Flat No., Building, Street, Area"><?= e($old['address'] ?? '') ?></textarea>
         </div>
 
         <div class="form-grid-2">
@@ -83,20 +83,25 @@ $old = $old ?? [];
             <input id="co-pin" name="pincode" type="text" pattern="\d{6}" maxlength="6" class="field__input" required value="<?= e($old['pincode'] ?? '') ?>" placeholder="431513">
           </div>
           <div class="form-row">
-            <label class="form-label" for="co-note">Order Note (Optional)</label>
-            <input id="co-note" name="note" type="text" class="field__input" value="<?= e($old['note'] ?? '') ?>" placeholder="Delivery or printing instructions">
+            <label class="form-label" for="co-landmark">Landmark (Optional)</label>
+            <input id="co-landmark" name="landmark" type="text" maxlength="160" class="field__input" value="<?= e($old['landmark'] ?? '') ?>" placeholder="e.g., Near City Mall, Opp. Bus Stand">
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-row">
-            <label class="form-label" for="co-business">Business / Company Name (Optional)</label>
-            <input id="co-business" name="business_name" type="text" maxlength="150" class="field__input" value="<?= e($old['business_name'] ?? '') ?>" placeholder="For GST invoice (if applicable)">
-          </div>
-          <div class="form-row">
             <label class="form-label" for="co-gst">GST Number (Optional)</label>
             <input id="co-gst" name="gst_number" type="text" maxlength="15" class="field__input" style="text-transform:uppercase;" value="<?= e($old['gst_number'] ?? '') ?>" placeholder="15-digit GSTIN (e.g., 27AABCU9603R1ZM)">
           </div>
+          <div class="form-row">
+            <label class="form-label" for="co-business">Business / Company Name (Optional)</label>
+            <input id="co-business" name="business_name" type="text" maxlength="150" class="field__input" value="<?= e($old['business_name'] ?? '') ?>" placeholder="For GST invoice (if applicable)">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="co-note">Notes (Optional)</label>
+          <textarea id="co-note" name="note" class="textarea__input" style="min-height:7.5rem;" placeholder="Delivery or printing instructions"><?= e($old['note'] ?? '') ?></textarea>
         </div>
 
         <h2 class="h2" style="margin: 2.6rem 0 1.4rem;">Payment Method</h2>

@@ -187,11 +187,19 @@ class StoreController extends BaseController
                     ? $defaultAddr['full_name']
                     : (strcasecmp($custName, $derivedDefault) === 0 || $custName === 'Customer' ? '' : $custName);
 
+                $rawAddress = (string)($defaultAddr['address_line'] ?? ($lastOrder['shipping_address'] ?? ''));
+                $parsedLandmark = '';
+                if (preg_match('/^(.*?)(?:,\s*|\s+)Landmark:\s*(.+)$/is', trim($rawAddress), $lmMatch)) {
+                    $rawAddress = trim($lmMatch[1]);
+                    $parsedLandmark = trim($lmMatch[2]);
+                }
+
                 $old = [
                     'name'          => $prefillName,
                     'email'         => $customer['email'] ?? '',
                     'phone'         => ($defaultAddr['phone'] ?? '') !== '' ? $defaultAddr['phone'] : ($customer['phone'] ?? ''),
-                    'address'       => $defaultAddr['address_line'] ?? ($lastOrder['shipping_address'] ?? ''),
+                    'address'       => $rawAddress,
+                    'landmark'      => $parsedLandmark,
                     'city'          => $defaultAddr['city'] ?? ($lastOrder['shipping_city'] ?? ''),
                     'state'         => $defaultAddr['state'] ?? ($lastOrder['shipping_state'] ?? ''),
                     'pincode'       => $defaultAddr['pincode'] ?? ($lastOrder['shipping_pincode'] ?? ''),
@@ -231,6 +239,7 @@ class StoreController extends BaseController
             'email'          => trim((string)$this->request->getPost('email')),
             'phone'          => trim((string)$this->request->getPost('phone')),
             'address'        => trim((string)$this->request->getPost('address')),
+            'landmark'       => trim((string)$this->request->getPost('landmark')),
             'city'           => trim((string)$this->request->getPost('city')),
             'state'          => trim((string)$this->request->getPost('state')),
             'pincode'        => trim((string)$this->request->getPost('pincode')),
@@ -239,6 +248,8 @@ class StoreController extends BaseController
             'business_name'  => trim((string)$this->request->getPost('business_name')),
             'gst_number'     => strtoupper(trim((string)$this->request->getPost('gst_number'))),
         ];
+
+        $fullShippingAddress = $data['address'] . ($data['landmark'] !== '' ? ', Landmark: ' . $data['landmark'] : '');
 
         $errors = [];
         if ($data['name'] === '') $errors[] = 'Full name is required.';
@@ -272,7 +283,7 @@ class StoreController extends BaseController
                 'customer_name'    => $data['name'],
                 'customer_email'   => $data['email'],
                 'customer_phone'   => $data['phone'],
-                'shipping_address' => $data['address'],
+                'shipping_address' => $fullShippingAddress,
                 'shipping_city'    => $data['city'],
                 'shipping_state'   => $data['state'],
                 'shipping_pincode' => $data['pincode'],
@@ -336,7 +347,7 @@ class StoreController extends BaseController
                     $alreadySaved = false;
                     foreach ($existingAddrs as $ea) {
                         if (
-                            $norm((string)$ea['address_line']) === $norm($data['address'])
+                            $norm((string)$ea['address_line']) === $norm($fullShippingAddress)
                             && $norm((string)$ea['city']) === $norm($data['city'])
                             && $norm((string)$ea['state']) === $norm($data['state'])
                             && trim((string)$ea['pincode']) === $data['pincode']
@@ -350,7 +361,7 @@ class StoreController extends BaseController
                             'customer_id'  => (int)$customerId,
                             'full_name'    => $data['name'],
                             'phone'        => $data['phone'],
-                            'address_line' => $data['address'],
+                            'address_line' => $fullShippingAddress,
                             'city'         => $data['city'],
                             'state'        => $data['state'],
                             'pincode'      => $data['pincode'],
