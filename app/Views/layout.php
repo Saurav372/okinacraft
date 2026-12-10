@@ -100,7 +100,7 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 18 19"><path fill="currentColor" fill-rule="evenodd" d="M6 4.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0m3-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8m5.58 12.15c1.12.82 1.83 2.24 1.91 4.85H1.51c.08-2.6.79-4.03 1.9-4.85C4.66 11.75 6.5 11.5 9 11.5s4.35.26 5.58 1.15M9 10.5c-2.5 0-4.65.24-6.17 1.35C1.27 12.98.5 14.93.5 18v.5h17V18c0-3.07-.77-5.02-2.33-6.15-1.52-1.1-3.67-1.35-6.17-1.35" clip-rule="evenodd"/></svg>
         </a>
 
-        <a href="<?= base_url('/cart') ?>" class="header__icon header__icon--cart" aria-label="Cart">
+        <a href="<?= base_url('/cart') ?>" class="header__icon header__icon--cart" data-open-cart-drawer aria-label="Cart">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 40 40"><path fill="currentColor" fill-rule="evenodd" d="M15.75 11.8h-3.16l-.77 11.6a5 5 0 0 0 4.99 5.34h7.38a5 5 0 0 0 4.99-5.33L28.4 11.8zm0 1h-2.22l-.71 10.67a4 4 0 0 0 3.99 4.27h7.38a4 4 0 0 0 4-4.27l-.72-10.67h-2.22v.63a4.75 4.75 0 1 1-9.5 0zm8.5 0h-7.5v.63a3.75 3.75 0 1 0 7.5 0z"/></svg>
           <span id="cart-count-bubble" class="cart-count-bubble <?= $cartCount <= 0 ? 'hidden' : '' ?>"><?= $cartCount ?></span>
         </a>
@@ -129,7 +129,7 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
         <li><a href="<?= base_url('/account/login') ?>" class="menu-drawer__link <?= $activeNav === 'account' ? 'active' : '' ?>" data-open-auth-modal="login">Sign In</a></li>
         <li><a href="<?= base_url('/account/track') ?>" class="menu-drawer__link">Track Order</a></li>
       <?php endif; ?>
-      <li><a href="<?= base_url('/cart') ?>" class="menu-drawer__link">Cart (<?= $cartCount ?>)</a></li>
+      <li><a href="<?= base_url('/cart') ?>" class="menu-drawer__link" data-open-cart-drawer>Cart (<span id="mobile-cart-count"><?= $cartCount ?></span>)</a></li>
       <li>
         <a href="https://www.instagram.com/<?= e($instagram) ?>/" target="_blank" rel="noopener noreferrer" class="menu-drawer__link" style="display:flex;align-items:center;gap:0.8rem;color:#e1306c;">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -169,24 +169,46 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
     </div>
   </div>
 
-  <!-- Exact Dawn Cart Notification Popup -->
-  <div id="cart-notification" class="cart-notification" role="dialog" aria-label="Item added to your cart">
-    <div class="cart-notification__header">
-      <h2 class="cart-notification__heading">
-        <svg width="12" height="9" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 12 9"><path fill="currentColor" fill-rule="evenodd" d="M11.35.643a.5.5 0 0 1 .006.707l-6.77 6.886a.5.5 0 0 1-.719-.006L.638 4.845a.5.5 0 1 1 .724-.69l2.872 3.011 6.41-6.517a.5.5 0 0 1 .707-.006z" clip-rule="evenodd"/></svg>
-        Item added to your cart
-      </h2>
-      <button type="button" class="header__icon" style="width:3rem;height:3rem;" data-close-cart-notif aria-label="Close">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 18 17"><path fill="currentColor" d="M.865 15.978a.5.5 0 0 0 .707.707l7.433-7.431 7.579 7.282a.501.501 0 0 0 .846-.37.5.5 0 0 0-.153-.351L9.712 8.546l7.417-7.416a.5.5 0 1 0-.707-.708L8.991 7.853 1.413.573a.5.5 0 1 0-.693.72l7.563 7.268z"/></svg>
+  <!-- Global Slide-Over Shopping Cart Drawer -->
+  <div id="cart-drawer-backdrop" class="cart-drawer-backdrop" data-close-cart-drawer></div>
+  <aside id="cart-drawer" class="cart-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Shopping Cart">
+    <div class="cart-drawer__header">
+      <div style="display:flex;align-items:center;gap:0.8rem;">
+        <h2 class="cart-drawer__title">Shopping Cart</h2>
+        <span id="cart-drawer-count-pill" class="cart-drawer__count-pill <?= $cartCount <= 0 ? 'hidden' : '' ?>"><?= $cartCount ?></span>
+      </div>
+      <button type="button" class="cart-drawer__close" data-close-cart-drawer aria-label="Close cart">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 18 17"><path fill="currentColor" d="M.865 15.978a.5.5 0 0 0 .707.707l7.433-7.431 7.579 7.282a.501.501 0 0 0 .846-.37.5.5 0 0 0-.153-.351L9.712 8.546l7.417-7.416a.5.5 0 1 0-.707-.708L8.991 7.853 1.413.573a.5.5 0 1 0-.693.72l7.563 7.268z"/></svg>
       </button>
     </div>
-    <div id="cart-notification-product" class="cart-notification__product"></div>
-    <div class="cart-notification__links">
-      <a href="<?= base_url('/cart') ?>" id="cart-notification-view-btn" class="button button--secondary button--full-width">View cart</a>
-      <a href="<?= base_url('/checkout') ?>" class="button button--full-width">Check out</a>
-      <button type="button" class="link--underline" style="border:0;background:none;cursor:pointer;font:inherit;font-size:1.4rem;margin-top:0.4rem;" data-close-cart-notif>Continue shopping</button>
+
+    <div id="cart-drawer-body" class="cart-drawer__body">
+      <div class="cart-drawer__loading">Loading your cart...</div>
     </div>
-  </div>
+
+    <div id="cart-drawer-footer" class="cart-drawer__footer" style="display:none;">
+      <div id="cart-drawer-savings" class="cart-drawer__savings-pill" style="display:none;"></div>
+      <div class="cart-drawer__row">
+        <span>Subtotal</span>
+        <span id="cart-drawer-subtotal">₹0</span>
+      </div>
+      <div class="cart-drawer__row">
+        <span>Shipping</span>
+        <span id="cart-drawer-shipping">FREE</span>
+      </div>
+      <div class="cart-drawer__total-row">
+        <span>Total</span>
+        <span id="cart-drawer-total">₹0</span>
+      </div>
+      <div class="cart-drawer__tax-note">Inclusive of all taxes. Shipping confirmed at checkout.</div>
+      <a href="<?= base_url('/checkout') ?>" class="button button--full-width cart-drawer__checkout-btn">
+        Proceed to Checkout &rarr;
+      </a>
+      <a href="<?= base_url('/cart') ?>" class="cart-drawer__view-full">
+        View Full Cart Page
+      </a>
+    </div>
+  </aside>
 
   <?php if ($session->getFlashdata('error')): ?>
     <div class="flash-stack">

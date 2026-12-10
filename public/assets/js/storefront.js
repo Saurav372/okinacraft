@@ -58,7 +58,7 @@
     if (e.key === 'Escape') {
       toggleSearch(false);
       toggleDrawer(false);
-      hideCartNotification();
+      if (typeof CartDrawerManager !== 'undefined') CartDrawerManager.close();
     }
   });
 
@@ -125,37 +125,278 @@
     });
   }
 
-  // 5. Cart Notification Popup & Bubble Sync
-  const cartNotif = document.getElementById('cart-notification');
-  const cartNotifProd = document.getElementById('cart-notification-product');
-  const cartNotifClose = document.querySelectorAll('[data-close-cart-notif]');
-
-  function hideCartNotification() {
-    if (cartNotif) cartNotif.classList.remove('open');
-  }
-  cartNotifClose.forEach((b) => b.addEventListener('click', hideCartNotification));
-
+  // 5. Slide-Over Shopping Cart Drawer & Bubble Sync (Accessible from any page)
   function updateCartBubble(count) {
+    const num = Math.max(0, parseInt(count || 0, 10));
     const bubble = document.getElementById('cart-count-bubble');
-    if (!bubble) return;
-    bubble.textContent = String(count);
-    bubble.classList.toggle('hidden', count <= 0);
+    if (bubble) {
+      bubble.textContent = String(num);
+      bubble.classList.toggle('hidden', num <= 0);
+    }
+    const mobCount = document.getElementById('mobile-cart-count');
+    if (mobCount) mobCount.textContent = String(num);
+    const pill = document.getElementById('cart-drawer-count-pill');
+    if (pill) {
+      pill.textContent = String(num);
+      pill.classList.toggle('hidden', num <= 0);
+    }
   }
 
-  function showCartNotification(item, totalCount) {
-    if (!cartNotif || !cartNotifProd || !item) return;
-    cartNotifProd.innerHTML = `
-      ${item.image_url ? `<img src="${item.image_url}" alt="${escapeHtml(item.title)}">` : ''}
-      <div>
-        <div style="font-size:1.45rem;color:#000;line-height:1.35">${escapeHtml(item.title)}</div>
-        ${item.variant_title ? `<div style="font-size:1.3rem;color:rgba(0,0,0,0.65);margin-top:0.2rem">${escapeHtml(item.variant_title)}</div>` : ''}
-        <div style="font-size:1.35rem;color:#000;margin-top:0.3rem">${escapeHtml(item.unit_price_formatted)} × ${item.quantity}</div>
-      </div>
-    `;
-    const viewBtn = document.getElementById('cart-notification-view-btn');
-    if (viewBtn) viewBtn.textContent = `View cart (${totalCount})`;
-    cartNotif.classList.add('open');
-  }
+  const CartDrawerManager = {
+    drawer: null,
+    backdrop: null,
+    body: null,
+    footer: null,
+    subtotalEl: null,
+    shippingEl: null,
+    totalEl: null,
+    savingsEl: null,
+    busy: false,
+
+    init() {
+      this.drawer = document.getElementById('cart-drawer');
+      this.backdrop = document.getElementById('cart-drawer-backdrop');
+      this.body = document.getElementById('cart-drawer-body');
+      this.footer = document.getElementById('cart-drawer-footer');
+      this.subtotalEl = document.getElementById('cart-drawer-subtotal');
+      this.shippingEl = document.getElementById('cart-drawer-shipping');
+      this.totalEl = document.getElementById('cart-drawer-total');
+      this.savingsEl = document.getElementById('cart-drawer-savings');
+      if (!this.drawer) return;
+
+      document.addEventListener('click', (e) => {
+        const openBtn = e.target.closest('[data-open-cart-drawer]');
+        if (openBtn) {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+          e.preventDefault();
+          toggleDrawer(false);
+          this.open();
+          return;
+        }
+
+        if (e.target.closest('[data-close-cart-drawer]')) {
+          e.preventDefault();
+          this.close();
+          return;
+        }
+
+        const decBtn = e.target.closest('[data-cart-qty-dec]');
+        if (decBtn && this.drawer.contains(decBtn)) {
+          e.preventDefault();
+          const key = decBtn.getAttribute('data-key');
+          const curQty = parseInt(decBtn.getAttribute('data-qty') || '1', 10);
+          if (curQty <= 1) {
+            this.removeItem(key);
+          } else {
+            this.updateQty(key, curQty - 1);
+          }
+          return;
+        }
+
+        const incBtn = e.target.closest('[data-cart-qty-inc]');
+        if (incBtn && this.drawer.contains(incBtn)) {
+          e.preventDefault();
+          const key = incBtn.getAttribute('data-key');
+          const curQty = parseInt(incBtn.getAttribute('data-qty') || '1', 10);
+          this.updateQty(key, Math.min(10000, curQty + 1));
+          return;
+        }
+
+        const remBtn = e.target.closest('[data-cart-remove]');
+        if (remBtn && this.drawer.contains(remBtn)) {
+          e.preventDefault();
+          this.removeItem(remBtn.getAttribute('data-key'));
+        }
+      });
+
+      window.openCartDrawer = () => this.open();
+      window.closeCartDrawer = () => this.close();
+    },
+
+    show() {
+      if (!this.drawer) return;
+      this.drawer.classList.add('open');
+      this.drawer.setAttribute('aria-hidden', 'false');
+      if (this.backdrop) this.backdrop.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    },
+
+    close() {
+      if (!this.drawer) return;
+      this.drawer.classList.remove('open');
+      this.drawer.setAttribute('aria-hidden', 'true');
+      if (this.backdrop) this.backdrop.classList.remove('open');
+      document.body.style.overflow = '';
+    },
+
+    async open() {
+      this.show();
+      if (this.body) {
+        this.body.innerHTML = '<div class="cart-drawer__loading">Loading your cart...</div>';
+      }
+      try {
+        const resp = await fetch(`${basePath}/api/cart`, { headers: { Accept: 'application/json' } });
+        const data = await resp.json();
+        if (data && data.ok && data.cart) {
+          this.render(data.cart);
+        }
+      } catch (err) {
+        if (this.body) {
+          this.body.innerHTML = '<div class="cart-drawer__empty"><p>Unable to load cart right now.</p><a href="' + escapeHtml(basePath + '/cart') + '" class="button">Open Cart Page</a></div>';
+        }
+      }
+    },
+
+    openWithCart(cart) {
+      this.show();
+      if (cart) {
+        this.render(cart);
+      } else {
+        this.open();
+      }
+    },
+
+    async updateQty(key, qty) {
+      if (!key || this.busy) return;
+      this.busy = true;
+      if (this.body) this.body.classList.add('is-updating');
+      try {
+        const fd = new FormData();
+        fd.append('key', key);
+        fd.append('quantity', String(qty));
+        const resp = await fetch(`${basePath}/api/cart/update`, {
+          method: 'POST',
+          body: fd,
+          headers: { Accept: 'application/json' },
+        });
+        const data = await resp.json();
+        if (data && data.ok && data.cart) {
+          this.render(data.cart);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        this.busy = false;
+        if (this.body) this.body.classList.remove('is-updating');
+      }
+    },
+
+    async removeItem(key) {
+      if (!key || this.busy) return;
+      this.busy = true;
+      if (this.body) this.body.classList.add('is-updating');
+      try {
+        const fd = new FormData();
+        fd.append('key', key);
+        const resp = await fetch(`${basePath}/api/cart/remove`, {
+          method: 'POST',
+          body: fd,
+          headers: { Accept: 'application/json' },
+        });
+        const data = await resp.json();
+        if (data && data.ok && data.cart) {
+          this.render(data.cart);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        this.busy = false;
+        if (this.body) this.body.classList.remove('is-updating');
+      }
+    },
+
+    render(cart) {
+      updateCartBubble(cart.count || 0);
+      if (!this.body || !this.footer) return;
+
+      const items = Array.isArray(cart.items) ? cart.items : [];
+      if (!items.length) {
+        this.footer.style.display = 'none';
+        this.body.innerHTML = `
+          <div class="cart-drawer__empty">
+            <div class="cart-drawer__empty-icon">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+              </svg>
+            </div>
+            <h3>Your cart is empty</h3>
+            <p>Add custom tees, hoodies, or gifts to get started.</p>
+            <a href="${escapeHtml(basePath + '/collections/all')}" class="button">Browse Products</a>
+          </div>
+        `;
+        return;
+      }
+
+      this.body.innerHTML = items.map((it) => {
+        const imgHtml = it.image_url
+          ? `<a href="${escapeHtml(it.product_url)}" class="cart-drawer__thumb"><img src="${escapeHtml(it.image_url)}" alt="${escapeHtml(it.short_title || it.title)}" loading="lazy"></a>`
+          : '';
+        const variantLine = it.variant_title ? `<div class="cart-drawer__meta">${escapeHtml(it.variant_title)}</div>` : '';
+        const bulkBadge = it.is_bulk_discounted
+          ? `<div class="cart-drawer__discount">${escapeHtml(it.tier_discount_percent)}% Volume Discount · Saved ${escapeHtml(it.savings_formatted)}</div>`
+          : '';
+        const customBadge = (it.custom_design_url || it.custom_note)
+          ? `<div class="cart-drawer__custom">${it.custom_design_url ? 'Design attached' : ''}${it.custom_design_url && it.custom_note ? ' · ' : ''}${it.custom_note ? 'Note: ' + escapeHtml(it.custom_note) : ''}</div>`
+          : '';
+        const comparePrice = it.is_bulk_discounted && it.base_unit_price > it.unit_price
+          ? `<span class="cart-drawer__compare">${escapeHtml(it.base_unit_price_formatted)}</span>`
+          : '';
+
+        return `
+          <div class="cart-drawer__item">
+            ${imgHtml}
+            <div class="cart-drawer__item-info">
+              <div class="cart-drawer__item-top">
+                <a href="${escapeHtml(it.product_url)}" class="cart-drawer__item-title">${escapeHtml(it.short_title || it.title)}</a>
+                <button type="button" class="cart-drawer__remove" data-cart-remove data-key="${escapeHtml(it.key)}" aria-label="Remove item" title="Remove">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                </button>
+              </div>
+              ${variantLine}
+              ${customBadge}
+              ${bulkBadge}
+              <div class="cart-drawer__item-bottom">
+                <div class="cart-drawer__stepper">
+                  <button type="button" data-cart-qty-dec data-key="${escapeHtml(it.key)}" data-qty="${it.quantity}" aria-label="Decrease quantity">&minus;</button>
+                  <span>${it.quantity}</span>
+                  <button type="button" data-cart-qty-inc data-key="${escapeHtml(it.key)}" data-qty="${it.quantity}" aria-label="Increase quantity">&plus;</button>
+                </div>
+                <div class="cart-drawer__item-price">
+                  ${comparePrice}
+                  <span>${escapeHtml(it.line_total_formatted)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (this.subtotalEl) this.subtotalEl.textContent = cart.subtotal_formatted || '₹0';
+      if (this.shippingEl) {
+        if ((cart.shipping || 0) <= 0) {
+          this.shippingEl.innerHTML = '<strong style="color:#16a34a;">FREE</strong>';
+        } else {
+          this.shippingEl.textContent = cart.shipping_formatted || '';
+        }
+      }
+      if (this.totalEl) this.totalEl.textContent = cart.total_formatted || '₹0';
+      if (this.savingsEl) {
+        if ((cart.total_savings || 0) > 0) {
+          this.savingsEl.textContent = `Volume Savings Applied: -${cart.total_savings_formatted}`;
+          this.savingsEl.style.display = 'block';
+        } else {
+          this.savingsEl.style.display = 'none';
+        }
+      }
+      this.footer.style.display = 'block';
+    }
+  };
+
+  CartDrawerManager.init();
 
   // 6. Product Detail Page — Gallery, Variant Pills, Qty Stepper, Custom Upload Preview, AJAX Add to Cart
   const mainImg = document.getElementById('pdp-main-image');
@@ -619,7 +860,7 @@
           }
         } else {
           updateCartBubble(data.cart.count);
-          showCartNotification(data.item, data.cart.count);
+          CartDrawerManager.openWithCart(data.cart);
         }
       } catch (err) {
         pdpForm.submit();
