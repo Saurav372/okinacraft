@@ -551,12 +551,16 @@
       // Handle standard pills (e.g. Size, Material)
       group.querySelectorAll('.variant-pill').forEach((pill) => {
         pill.addEventListener('click', () => {
+          const prevVal = selected[pos];
           group.querySelectorAll('.variant-pill').forEach((p) => p.classList.remove('active'));
           pill.classList.add('active');
           const val = pill.getAttribute('data-value');
           selected[pos] = val;
           if (pos === '1') {
             switchGalleryColor(val, '');
+            if (prevVal !== val) {
+              resetMixedSizes();
+            }
           }
           syncVariant();
         });
@@ -565,6 +569,7 @@
       // Handle color swatches (e.g. Color)
       group.querySelectorAll('.color-swatch').forEach((swatch) => {
         swatch.addEventListener('click', () => {
+          const prevVal = selected[pos];
           group.querySelectorAll('.color-swatch').forEach((s) => s.classList.remove('active'));
           swatch.classList.add('active');
           const val = swatch.getAttribute('data-value');
@@ -576,9 +581,12 @@
             labelVal.textContent = val;
           }
 
-          // Switch gallery image and reorder thumbnails for this color (never resets size or quantity)
+          // Switch gallery image and reorder thumbnails for this color
           const directImg = swatch.getAttribute('data-image');
           switchGalleryColor(val, directImg);
+          if (prevVal !== val) {
+            resetMixedSizes();
+          }
 
           syncVariant(pos);
         });
@@ -821,6 +829,7 @@
 
   // AJAX Add to Cart on PDP (keeps Buy It Now as normal form submit to /checkout!)
   let validateAndPrepareMixedSizes = () => true;
+  let resetMixedSizes = () => {};
   const pdpForm = document.getElementById('pdp-cart-form');
   if (pdpForm) {
     let clickedBuyNow = false;
@@ -860,6 +869,7 @@
           }
         } else {
           updateCartBubble(data.cart.count);
+          resetMixedSizes();
           CartDrawerManager.openWithCart(data.cart);
         }
       } catch (err) {
@@ -1395,6 +1405,23 @@
         customNoteInput.value = rawUserNote ? `Sizes: ${breakdownStr} | Note: ${rawUserNote}` : `Sizes: ${breakdownStr}`;
       }
       return true;
+    };
+
+    resetMixedSizes = function () {
+      sizeItems.forEach((item) => {
+        const sizeName = item.getAttribute('data-size');
+        sizeCounts[sizeName] = 0;
+        const countEl = item.querySelector('.size-count-num');
+        if (countEl) countEl.textContent = '0';
+        item.classList.remove('has-count');
+      });
+      if (breakdownInput) breakdownInput.value = '';
+      const customNoteInput = document.getElementById('custom-note');
+      if (customNoteInput) {
+        customNoteInput.value = customNoteInput.value.replace(/^Sizes:\s*[^|]+(?:\|\s*Note:\s*)?/i, '').trim();
+      }
+      sizeCard.classList.remove('has-error');
+      updateSizeUI();
     };
 
     updateSizeUI();
