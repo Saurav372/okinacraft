@@ -51,6 +51,10 @@ $waText = "Hi Okina Craft! I just placed Order #{$order['order_number']} (Total:
         <div style="margin-top:1.4rem;font-size:1.35rem;color:var(--color-muted);">
           <strong>Shipping to:</strong> <?= e($order['shipping_address']) ?>, <?= e($order['shipping_city']) ?>, <?= e($order['shipping_state']) ?> - <?= e($order['shipping_pincode']) ?><br>
           <strong>Payment:</strong> <?= strtoupper(e($order['payment_method'])) ?>
+          (<?= ucfirst(str_replace('_', ' ', e((string)($order['payment_status'] ?? 'pending')))) ?>)
+          <?php if (!empty($latestPaidTx['gateway_payment_id'])): ?>
+            <br><strong>Transaction ID:</strong> <span class="font-monospace"><?= e($latestPaidTx['gateway_payment_id']) ?></span>
+          <?php endif; ?>
         </div>
       </div>
 

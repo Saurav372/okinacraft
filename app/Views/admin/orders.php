@@ -87,16 +87,33 @@
                     <div class="fw-bold text-dark fs-3"><?= e(money_short_inr($o['total'])) ?></div>
                   </td>
                   <td>
+                    <?php $txInfo = $txByOrder[(int)$o['id']] ?? null; ?>
                     <span class="badge bg-light text-dark border text-uppercase small"><?= e($o['payment_method']) ?></span>
+                    <?php if ($txInfo && ($txInfo['attempts'] ?? 0) > 0): ?>
+                      <span class="text-secondary small ms-1"><?= (int)$txInfo['attempts'] ?> <?= (int)$txInfo['attempts'] === 1 ? 'try' : 'tries' ?></span>
+                    <?php endif; ?>
                     <div class="mt-1">
                       <?php if ($o['payment_status'] === 'paid'): ?>
                         <span class="badge bg-success-lt">Paid</span>
                       <?php elseif ($o['payment_status'] === 'awaiting_verification'): ?>
                         <span class="badge bg-info-lt">Verifying</span>
+                      <?php elseif ($o['payment_status'] === 'failed'): ?>
+                        <span class="badge bg-danger-lt">Failed</span>
+                      <?php elseif ($o['payment_status'] === 'cancelled'): ?>
+                        <span class="badge bg-secondary-lt">Cancelled</span>
+                      <?php elseif ($o['payment_status'] === 'partially_refunded'): ?>
+                        <span class="badge bg-purple-lt">Part Refunded</span>
+                      <?php elseif ($o['payment_status'] === 'refunded'): ?>
+                        <span class="badge bg-info-lt">Refunded</span>
                       <?php else: ?>
                         <span class="badge bg-warning-lt">Pending</span>
                       <?php endif; ?>
                     </div>
+                    <?php if ($txInfo && !empty($txInfo['gateway_payment_id'])): ?>
+                      <div class="text-muted font-monospace" style="font-size: 0.72rem; margin-top: 2px;">
+                        Txn: <?= e($txInfo['gateway_payment_id']) ?>
+                      </div>
+                    <?php endif; ?>
                   </td>
                   <td>
                     <?php

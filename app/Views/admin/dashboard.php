@@ -185,6 +185,14 @@
                             <span class="badge bg-success-lt">Paid</span>
                           <?php elseif ($o['payment_status'] === 'awaiting_verification'): ?>
                             <span class="badge bg-info-lt">Verifying</span>
+                          <?php elseif ($o['payment_status'] === 'failed'): ?>
+                            <span class="badge bg-danger-lt">Failed</span>
+                          <?php elseif ($o['payment_status'] === 'cancelled'): ?>
+                            <span class="badge bg-secondary-lt">Cancelled</span>
+                          <?php elseif ($o['payment_status'] === 'partially_refunded'): ?>
+                            <span class="badge bg-purple-lt">Part Refunded</span>
+                          <?php elseif ($o['payment_status'] === 'refunded'): ?>
+                            <span class="badge bg-info-lt">Refunded</span>
                           <?php else: ?>
                             <span class="badge bg-warning-lt">Pending</span>
                           <?php endif; ?>

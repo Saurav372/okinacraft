@@ -106,8 +106,23 @@ $old = $old ?? [];
 
         <h2 class="h2" style="margin: 2.6rem 0 1.4rem;">Payment Method</h2>
 
+        <?php
+          $selectedPm = (string)($old['payment_method'] ?? '');
+          if (!empty($cashfreeReady)):
+            $isCfChecked = ($selectedPm === '' || $selectedPm === 'cashfree' || $selectedPm === 'upi');
+        ?>
         <label class="payment-option">
-          <input type="radio" name="payment_method" value="upi" checked style="margin-top:0.5rem;">
+          <input type="radio" name="payment_method" value="cashfree" <?= $isCfChecked ? 'checked' : '' ?> style="margin-top:0.5rem;">
+          <div>
+            <strong style="color:#000;">Online Payment — UPI, Cards, NetBanking, Wallets (Cashfree)</strong>
+            <div style="font-size:1.35rem;color:var(--color-muted);">
+              Pay instantly and securely via Cashfree Checkout<?= ($cashfreeEnv ?? 'sandbox') === 'sandbox' ? ' (Sandbox Test Mode)' : '' ?>.
+            </div>
+          </div>
+        </label>
+        <?php else: ?>
+        <label class="payment-option">
+          <input type="radio" name="payment_method" value="upi" <?= ($selectedPm !== 'cod') ? 'checked' : '' ?> style="margin-top:0.5rem;">
           <div>
             <strong style="color:#000;">UPI / Online Payment (Prepaid)</strong>
             <div style="font-size:1.35rem;color:var(--color-muted);">
@@ -115,10 +130,11 @@ $old = $old ?? [];
             </div>
           </div>
         </label>
+        <?php endif; ?>
 
         <?php if ($codEnabled): ?>
         <label class="payment-option">
-          <input type="radio" name="payment_method" value="cod" <?= ($old['payment_method'] ?? '') === 'cod' ? 'checked' : '' ?> style="margin-top:0.5rem;">
+          <input type="radio" name="payment_method" value="cod" <?= $selectedPm === 'cod' ? 'checked' : '' ?> style="margin-top:0.5rem;">
           <div>
             <strong style="color:#000;">Cash on Delivery (COD)</strong>
             <div style="font-size:1.35rem;color:var(--color-muted);">
@@ -130,7 +146,7 @@ $old = $old ?? [];
 
         <div style="margin-top: 2.4rem;">
           <button type="submit" class="button button--full-width">
-            Complete Order · <?= e(money_clean_inr($cart['total'])) ?>
+            <?= !empty($cashfreeReady) ? 'Proceed to Pay' : 'Complete Order' ?> · <?= e(money_clean_inr($cart['total'])) ?>
           </button>
         </div>
             </div>

@@ -16,6 +16,10 @@ $routes->post('cart', 'StoreController::cartPost');
 
 $routes->get('checkout', 'StoreController::checkout');
 $routes->post('checkout', 'StoreController::checkoutPost', ['filter' => 'customerauth']);
+$routes->get('payment/cashfree/pay/(:num)', 'PaymentController::pay/$1');
+$routes->get('payment/cashfree/return', 'PaymentController::returnCallback');
+$routes->post('webhooks/cashfree', 'Webhooks\CashfreeWebhookController::handle');
+$routes->post('payment/cashfree/webhook', 'Webhooks\CashfreeWebhookController::handle');
 $routes->get('order/(:segment)', 'StoreController::orderSuccess/$1');
 
 $routes->get('contact', 'StoreController::contact');
@@ -91,6 +95,8 @@ $routes->group('admin', ['filter' => 'adminauth'], static function ($routes) {
     $routes->get('orders', 'AdminController::orders');
     $routes->get('orders/(:num)', 'AdminController::orderDetail/$1');
     $routes->post('orders/(:num)', 'AdminController::orderUpdate/$1');
+    $routes->post('orders/(:num)/payment-reconcile', 'AdminController::orderPaymentReconcile/$1');
+    $routes->post('orders/(:num)/cashfree-sync', 'AdminController::orderCashfreeSync/$1');
     $routes->post('orders/(:num)/delete', 'AdminController::orderDelete/$1');
 
     $routes->get('messages', 'AdminController::messages');

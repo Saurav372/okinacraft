@@ -377,11 +377,38 @@ class AdminController extends BaseController
         }
         $orders = $builder->get()->getResultArray();
 
+        $txByOrder = [];
+        if (!empty($orders) && $db->tableExists('payment_transactions')) {
+            $orderIds = array_map(static fn($o) => (int)$o['id'], $orders);
+            $txRows = $db->table('payment_transactions')
+                ->select('order_id, gateway, gateway_order_id, gateway_payment_id, status, created_at')
+                ->whereIn('order_id', $orderIds)
+                ->orderBy('id', 'DESC')
+                ->get()
+                ->getResultArray();
+            foreach ($txRows as $tx) {
+                $oid = (int)$tx['order_id'];
+                if (!isset($txByOrder[$oid])) {
+                    $txByOrder[$oid] = [
+                        'attempts'           => 0,
+                        'gateway'            => $tx['gateway'] ?? '',
+                        'gateway_order_id'   => $tx['gateway_order_id'] ?? '',
+                        'gateway_payment_id' => $tx['gateway_payment_id'] ?? '',
+                    ];
+                }
+                $txByOrder[$oid]['attempts']++;
+                if ($txByOrder[$oid]['gateway_payment_id'] === '' && !empty($tx['gateway_payment_id'])) {
+                    $txByOrder[$oid]['gateway_payment_id'] = (string)$tx['gateway_payment_id'];
+                }
+            }
+        }
+
         return view('admin/orders', [
             'pageTitle' => 'Orders – Admin',
             'adminNav'  => 'orders',
             'admin'     => $admin,
             'orders'    => $orders,
+            'txByOrder' => $txByOrder,
             'status'    => $status,
         ]);
     }
@@ -399,32 +426,97 @@ class AdminController extends BaseController
         $itemModel = new OrderItemModel();
         $order['items'] = $itemModel->where('order_id', $id)->findAll();
 
+        $transactions = [];
+        try {
+            $transactions = (new \App\Models\PaymentTransactionModel())->getByOrderId($id);
+        } catch (\Throwable) {
+        }
+
         return view('admin/order_detail', [
-            'pageTitle' => 'Order ' . $order['order_number'] . ' – Admin',
-            'adminNav'  => 'orders',
-            'admin'     => $admin,
-            'order'     => $order,
+            'pageTitle'    => 'Order ' . $order['order_number'] . ' – Admin',
+            'adminNav'     => 'orders',
+            'admin'        => $admin,
+            'order'        => $order,
+            'transactions' => $transactions,
         ]);
     }
 
     public function orderUpdate(int $id)
     {
         $allowedOrder = ['pending', 'confirmed', 'printing', 'shipped', 'delivered', 'cancelled'];
-        $allowedPay = ['pending', 'awaiting_verification', 'paid', 'refunded'];
-
         $os = in_array($this->request->getPost('order_status'), $allowedOrder, true) ? $this->request->getPost('order_status') : 'pending';
-        $ps = in_array($this->request->getPost('payment_status'), $allowedPay, true) ? $this->request->getPost('payment_status') : 'pending';
         $tracking = trim((string)$this->request->getPost('tracking_number'));
 
+        // Keep payment_status independent and protected from casual manual flips
         $orderModel = new OrderModel();
         $orderModel->update($id, [
             'order_status'    => $os,
-            'payment_status'  => $ps,
             'tracking_number' => $tracking,
             'updated_at'      => date('Y-m-d H:i:s'),
         ]);
 
-        session()->setFlashdata('success', 'Order status & tracking updated.');
+        session()->setFlashdata('success', 'Fulfilment status & tracking updated.');
+        return redirect()->to('/admin/orders/' . $id);
+    }
+
+    /**
+     * Controlled, audited payment status reconciliation for manual/offline orders (e.g. COD / direct UPI).
+     * Online Cashfree orders must be verified strictly through Cashfree APIs / webhooks.
+     */
+    public function orderPaymentReconcile(int $id)
+    {
+        $admin = $this->auth->admin();
+        $orderModel = new OrderModel();
+        $order = $orderModel->find($id);
+        if (!$order) {
+            session()->setFlashdata('error', 'Order not found.');
+            return redirect()->to('/admin/orders');
+        }
+
+        if (($order['payment_method'] ?? '') === 'cashfree') {
+            session()->setFlashdata('error', 'Cashfree payments must be verified via Sync Status from Cashfree, never marked paid manually.');
+            return redirect()->to('/admin/orders/' . $id);
+        }
+
+        $allowedPay = ['pending', 'awaiting_verification', 'paid', 'failed', 'cancelled', 'partially_refunded', 'refunded'];
+        $newStatus = trim((string)$this->request->getPost('reconcile_status'));
+        $reference = trim((string)$this->request->getPost('reconcile_reference'));
+        $reason = trim((string)$this->request->getPost('reconcile_reason'));
+
+        if (!in_array($newStatus, $allowedPay, true)) {
+            session()->setFlashdata('error', 'Invalid payment status selected.');
+            return redirect()->to('/admin/orders/' . $id);
+        }
+        if (strlen($reference) < 4 || strlen($reason) < 8) {
+            session()->setFlashdata('error', 'Manual payment reconciliation requires both a valid UTR/Receipt Reference (min 4 chars) and an Audit Reason (min 8 chars).');
+            return redirect()->to('/admin/orders/' . $id);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $adminActor = (string)($admin['email'] ?? 'admin');
+        $txModel = new \App\Models\PaymentTransactionModel();
+        $txModel->insert([
+            'order_id'           => $id,
+            'gateway'            => 'manual_' . ($order['payment_method'] ?: 'offline'),
+            'gateway_order_id'   => 'MANUAL-' . $id . '-' . time(),
+            'gateway_payment_id' => substr($reference, 0, 64),
+            'amount'             => number_format((float)$order['total'], 2, '.', ''),
+            'currency'           => 'INR',
+            'status'             => $newStatus,
+            'payment_method'     => (string)($order['payment_method'] ?: 'offline'),
+            'response_code'      => 'ADMIN_AUDIT',
+            'failure_reason'     => substr("Audit ({$adminActor}): {$reason}", 0, 250),
+            'created_at'         => $now,
+            'updated_at'         => $now,
+        ]);
+
+        $orderModel->update($id, [
+            'payment_status' => $newStatus,
+            'updated_at'     => $now,
+        ]);
+
+        log_message('info', "Admin manual payment reconciliation: order={$order['order_number']}, admin={$adminActor}, status={$newStatus}, ref={$reference}");
+        session()->setFlashdata('success', 'Audited payment reconciliation saved (' . strtoupper(str_replace('_', ' ', $newStatus)) . ').');
         return redirect()->to('/admin/orders/' . $id);
     }
 
@@ -491,18 +583,46 @@ class AdminController extends BaseController
         return redirect()->to('/admin/messages');
     }
 
+    public function orderCashfreeSync(int $id)
+    {
+        $orderModel = new OrderModel();
+        $order = $orderModel->find($id);
+        if (!$order) {
+            session()->setFlashdata('error', 'Order not found.');
+            return redirect()->to('/admin/orders');
+        }
+
+        try {
+            $cf = new \App\Libraries\CashfreeService();
+            $sync = $cf->verifyAndSyncOrder($order);
+            if (!empty($sync['paid'])) {
+                $ref = (string)(($sync['gateway_payment_id'] ?? '') ?: ($sync['gateway_order_id'] ?? ''));
+                session()->setFlashdata('success', 'Cashfree payment verified as PAID' . ($ref !== '' ? ' (' . $ref . ')' : '') . '.');
+            } else {
+                session()->setFlashdata('info', 'Cashfree status synced: ' . ($sync['status'] ?? 'PENDING') . ' — ' . ($sync['message'] ?? ''));
+            }
+        } catch (\Throwable $e) {
+            session()->setFlashdata('error', 'Cashfree sync failed: ' . $e->getMessage());
+        }
+
+        return redirect()->to('/admin/orders/' . $id);
+    }
+
     public function settings()
     {
         $admin = $this->auth->admin();
         $settingModel = new SettingModel();
         $policyModel = new PolicyModel();
+        $cf = new \App\Libraries\CashfreeService();
 
         return view('admin/settings', [
-            'pageTitle' => 'Settings – Admin',
-            'adminNav'  => 'settings',
-            'admin'     => $admin,
-            'settings'  => $settingModel->getAllAsMap(),
-            'policies'  => $policyModel->orderBy('slug', 'ASC')->findAll(),
+            'pageTitle'            => 'Settings – Admin',
+            'adminNav'             => 'settings',
+            'admin'                => $admin,
+            'settings'             => $settingModel->getAllAsMap(),
+            'policies'             => $policyModel->orderBy('slug', 'ASC')->findAll(),
+            'cashfreeSdkInstalled' => $cf->isSdkAvailable(),
+            'cashfreeWebhookUrl'   => base_url('/webhooks/cashfree'),
         ]);
     }
 
@@ -542,6 +662,23 @@ class AdminController extends BaseController
                 ]);
                 session()->setFlashdata('success', 'Policy "' . $title . '" saved.');
             }
+            return redirect()->to('/admin/settings');
+        }
+
+        if ($section === 'cashfree') {
+            $cfEnabled = $this->request->getPost('cashfree_enabled') === '1' ? '1' : '0';
+            $cfEnv = $this->request->getPost('cashfree_env') === 'production' ? 'production' : 'sandbox';
+            $cfAppId = trim((string)$this->request->getPost('cashfree_app_id'));
+            $cfSecret = trim((string)$this->request->getPost('cashfree_secret_key'));
+
+            $settingModel->setSetting('cashfree_enabled', $cfEnabled);
+            $settingModel->setSetting('cashfree_env', $cfEnv);
+            $settingModel->setSetting('cashfree_app_id', $cfAppId);
+            if ($cfSecret !== '') {
+                $settingModel->setSetting('cashfree_secret_key', $cfSecret);
+            }
+
+            session()->setFlashdata('success', 'Cashfree Payment Gateway settings saved (' . strtoupper($cfEnv) . ').');
             return redirect()->to('/admin/settings');
         }
 

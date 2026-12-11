@@ -29,5 +29,8 @@ class SettingModel extends Model
         } else {
             $this->insert(['setting_key' => $key, 'setting_value' => $value]);
         }
+        if (function_exists('store_setting')) {
+            store_setting('', '', true);
+        }
     }
 }

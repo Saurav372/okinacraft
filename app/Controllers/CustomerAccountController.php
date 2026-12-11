@@ -120,10 +120,30 @@ class CustomerAccountController extends BaseController
         }
 
         $isResumable = (($order['order_status'] ?? '') === 'pending')
-            && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+            && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification', 'failed', 'cancelled'], true)
+            && (float)($order['total'] ?? 0) >= 1.0;
+
+        try {
+            if ((new \App\Models\PaymentTransactionModel())->getLatestSettledByOrderId($id) !== null) {
+                $isResumable = false;
+            }
+        } catch (\Throwable) {
+        }
+
         if (!$isResumable) {
             session()->setFlashdata('info', 'This order is already processed and cannot be checked out again.');
             return redirect()->to('/account/orders/' . $id);
+        }
+
+        $target = (string)$this->request->getPost('target');
+        $cf = new \App\Libraries\CashfreeService();
+        if ($target !== 'cart' && $cf->isConfigured() && in_array((string)($order['payment_method'] ?? ''), ['cashfree', 'upi'], true)) {
+            $recent = session()->get('_recent_orders') ?? [];
+            if (!in_array($order['order_number'], $recent, true)) {
+                $recent[] = $order['order_number'];
+                session()->set('_recent_orders', $recent);
+            }
+            return redirect()->to('/payment/cashfree/pay/' . $id . '?retry=1');
         }
 
         $orderItems = (new OrderItemModel())->where('order_id', $id)->findAll();
@@ -192,16 +212,15 @@ class CustomerAccountController extends BaseController
         }
 
         $isCancellable = (($order['order_status'] ?? '') === 'pending')
-            && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+            && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification', 'failed', 'cancelled'], true);
         if (!$isCancellable) {
             session()->setFlashdata('error', 'Only pending unpaid orders can be cancelled here. Please contact WhatsApp support for assistance.');
             return redirect()->to('/account/orders/' . $id);
         }
 
         $orderModel->update($id, [
-            'order_status'   => 'cancelled',
-            'payment_status' => 'cancelled',
-            'updated_at'     => date('Y-m-d H:i:s'),
+            'order_status' => 'cancelled',
+            'updated_at'   => date('Y-m-d H:i:s'),
         ]);
 
         if ((int)session()->get('_retrying_order_id') === $id) {

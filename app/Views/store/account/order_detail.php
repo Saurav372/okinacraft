@@ -124,7 +124,7 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
       <!-- Support / Checkout Action Buttons -->
       <?php
         $canResumeCheckout = (($order['order_status'] ?? '') === 'pending')
-          && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification'], true);
+          && in_array((string)($order['payment_status'] ?? ''), ['pending', 'awaiting_verification', 'failed', 'cancelled'], true);
         $canRequestCancel = in_array((string)($order['order_status'] ?? ''), ['pending', 'confirmed'], true)
           && (($order['payment_status'] ?? '') === 'paid');
       ?>
@@ -133,7 +133,7 @@ $whatsappNo = store_setting('whatsapp_number', '7827747556');
           <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">
             <?= csrf_field() ?>
             <button type="submit" class="button" style="background: #e83535; border-color: #e83535; color: #fff; border-radius: 8px; font-weight: 700;">
-              Complete Checkout &rarr;
+              <?= ($order['payment_method'] ?? '') === 'cashfree' ? 'Pay Now with Cashfree &rarr;' : 'Complete Checkout &rarr;' ?>
             </button>
           </form>
           <form action="<?= base_url('/account/orders/' . (int)$order['id'] . '/checkout') ?>" method="post" style="margin: 0;">

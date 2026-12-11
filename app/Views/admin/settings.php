@@ -131,6 +131,65 @@
           </div>
         </div>
 
+        <!-- Cashfree Payment Gateway Card -->
+        <div class="card border-0 shadow-sm mb-4" id="cashfree-settings">
+          <div class="card-header bg-transparent py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h3 class="card-title fw-bold mb-0">
+              <i class="ti ti-credit-card me-1 text-primary"></i> Cashfree Payment Gateway
+            </h3>
+            <?php if (!empty($cashfreeSdkInstalled)): ?>
+              <span class="badge bg-success-lt">SDK Ready (cashfree/cashfree-pg)</span>
+            <?php else: ?>
+              <span class="badge bg-warning-lt">SDK Missing Locally (Check vendor/cashfree)</span>
+            <?php endif; ?>
+          </div>
+          <div class="card-body">
+            <form action="<?= base_url('/admin/settings') ?>" method="post">
+              <?= csrf_field() ?>
+              <input type="hidden" name="section" value="cashfree">
+
+              <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Enable Cashfree Checkout</label>
+                  <select class="form-select" name="cashfree_enabled">
+                    <option value="0" <?= ($settings['cashfree_enabled'] ?? '0') !== '1' ? 'selected' : '' ?>>Disabled (Use Manual UPI)</option>
+                    <option value="1" <?= ($settings['cashfree_enabled'] ?? '0') === '1' ? 'selected' : '' ?>>Enabled (Cashfree Redirect Checkout)</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Gateway Environment</label>
+                  <select class="form-select" name="cashfree_env">
+                    <option value="sandbox" <?= ($settings['cashfree_env'] ?? 'sandbox') !== 'production' ? 'selected' : '' ?>>Sandbox (Testing)</option>
+                    <option value="production" <?= ($settings['cashfree_env'] ?? 'sandbox') === 'production' ? 'selected' : '' ?>>Production (Live Payments)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Cashfree App ID (Client ID)</label>
+                  <input type="text" class="form-control font-monospace" name="cashfree_app_id" value="<?= e($settings['cashfree_app_id'] ?? '') ?>" placeholder="TEST...">
+                  <small class="form-hint">Also supports <code>CASHFREE_APP_ID</code> in <code>.env</code> when left empty here.</small>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Cashfree Secret Key</label>
+                  <input type="password" class="form-control font-monospace" name="cashfree_secret_key" value="" placeholder="<?= !empty($settings['cashfree_secret_key']) ? 'Saved (leave blank to keep existing)' : 'cfsk_ma_test_...' ?>">
+                  <small class="form-hint">Leave blank to keep existing saved key (or use <code>CASHFREE_SECRET_KEY</code> in <code>.env</code>).</small>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Webhook URL (Configure in Cashfree Dashboard)</label>
+                <input type="text" class="form-control font-monospace bg-light" readonly value="<?= e($cashfreeWebhookUrl ?? base_url('/payment/cashfree/webhook')) ?>">
+              </div>
+
+              <button type="submit" class="btn btn-dark">
+                <i class="ti ti-check me-1"></i> Save Cashfree Settings
+              </button>
+            </form>
+          </div>
+        </div>
+
         <!-- cPanel SMTP & Business Email Card -->
         <div class="card border-0 shadow-sm mb-4">
           <div class="card-header bg-transparent py-3">

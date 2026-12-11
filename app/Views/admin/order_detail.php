@@ -152,6 +152,142 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
           </div>
         </div>
 
+        <?php
+          $txList = $transactions ?? [];
+          $latestTx = !empty($txList) ? $txList[0] : null;
+          $earliestTx = !empty($txList) ? $txList[count($txList) - 1] : null;
+          $settledTx = null;
+          foreach ($txList as $txRow) {
+              if (in_array((string)($txRow['status'] ?? ''), ['paid', 'partially_refunded', 'refunded'], true)) {
+                  $settledTx = $txRow;
+                  break;
+              }
+          }
+          $psMap = [
+              'paid'               => ['Paid', 'bg-success-lt'],
+              'awaiting_verification' => ['Verifying', 'bg-info-lt'],
+              'failed'             => ['Failed', 'bg-danger-lt'],
+              'cancelled'          => ['Cancelled', 'bg-secondary-lt'],
+              'partially_refunded' => ['Partially Refunded', 'bg-purple-lt'],
+              'refunded'           => ['Refunded', 'bg-info-lt'],
+              'pending'            => ['Pending', 'bg-warning-lt'],
+          ];
+          [$psLabel, $psClass] = $psMap[$order['payment_status'] ?? 'pending'] ?? ['Pending', 'bg-warning-lt'];
+          $gatewayName = !empty($latestTx['gateway'])
+              ? ucfirst(str_replace('_', ' ', (string)$latestTx['gateway']))
+              : (($order['payment_method'] ?? '') === 'cashfree' ? 'Cashfree' : 'Manual / Offline');
+          $txCount = count($txList);
+        ?>
+
+        <!-- Payment Information Card -->
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-header bg-transparent py-3 d-flex justify-content-between align-items-center">
+            <h3 class="card-title fw-bold mb-0">
+              <i class="ti ti-credit-card me-1 text-primary"></i> Payment Information
+            </h3>
+            <span class="badge <?= $psClass ?> fs-5"><?= e($psLabel) ?></span>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Method</div>
+                <div class="fw-semibold text-dark text-uppercase">
+                  <?= e($order['payment_method']) ?>
+                  <?php if (!empty($settledTx['payment_method']) || !empty($latestTx['payment_method'])): ?>
+                    <span class="text-secondary fw-normal">(<?= e($settledTx['payment_method'] ?? $latestTx['payment_method']) ?>)</span>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Gateway</div>
+                <div class="fw-semibold text-dark"><?= e($gatewayName) ?></div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Amount</div>
+                <div class="fw-bold text-dark">
+                  <?= e(money_short_inr($latestTx['amount'] ?? $order['total'])) ?>
+                  <span class="text-secondary fw-normal small"><?= e($latestTx['currency'] ?? 'INR') ?></span>
+                </div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Cashfree Order Reference</div>
+                <div class="font-monospace small text-dark"><?= e(!empty($latestTx['gateway_order_id']) ? $latestTx['gateway_order_id'] : '—') ?></div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Transaction ID</div>
+                <div class="font-monospace small text-dark"><?= e(!empty($settledTx['gateway_payment_id']) ? $settledTx['gateway_payment_id'] : (!empty($latestTx['gateway_payment_id']) ? $latestTx['gateway_payment_id'] : '—')) ?></div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Attempts</div>
+                <div class="fw-semibold text-dark"><?= $txCount ?> attempt<?= $txCount === 1 ? '' : 's' ?></div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Creation Time</div>
+                <div class="small text-dark">
+                  <?= !empty($earliestTx['created_at']) ? date('d M Y, H:i:s', strtotime($earliestTx['created_at'])) : date('d M Y, H:i:s', strtotime($order['created_at'])) ?>
+                </div>
+              </div>
+              <div class="col-sm-6 col-md-4">
+                <div class="text-secondary small">Payment Confirmation Time</div>
+                <div class="small text-dark">
+                  <?= !empty($settledTx['updated_at']) ? date('d M Y, H:i:s', strtotime($settledTx['updated_at'])) : '—' ?>
+                </div>
+              </div>
+              <div class="col-sm-12 col-md-4">
+                <div class="text-secondary small">Sanitized Failure / Audit Reason</div>
+                <div class="small <?= !empty($latestTx['failure_reason']) ? 'text-danger fw-medium' : 'text-secondary' ?>">
+                  <?= !empty($latestTx['failure_reason']) ? e($latestTx['failure_reason']) : '—' ?>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <?php if (!empty($txList)): ?>
+            <div class="table-responsive border-top">
+              <table class="table table-vcenter card-table table-sm mb-0">
+                <thead>
+                  <tr>
+                    <th>Attempt</th>
+                    <th>Gateway</th>
+                    <th>Order Reference</th>
+                    <th>Transaction ID</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Method</th>
+                    <th>Failure / Note</th>
+                    <th>Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($txList as $idx => $tx): ?>
+                    <tr>
+                      <td class="text-secondary small">#<?= $txCount - $idx ?></td>
+                      <td class="small text-capitalize"><?= e($tx['gateway'] ?? 'cashfree') ?></td>
+                      <td class="font-monospace small"><?= e($tx['gateway_order_id']) ?></td>
+                      <td class="font-monospace small"><?= e($tx['gateway_payment_id'] ?: '—') ?></td>
+                      <td class="small fw-medium"><?= e(money_short_inr($tx['amount'] ?? $order['total'])) ?></td>
+                      <td>
+                        <?php
+                          $txCls = 'bg-warning-lt';
+                          if ($tx['status'] === 'paid') $txCls = 'bg-success-lt';
+                          elseif ($tx['status'] === 'failed') $txCls = 'bg-danger-lt';
+                          elseif ($tx['status'] === 'cancelled') $txCls = 'bg-secondary-lt';
+                          elseif ($tx['status'] === 'partially_refunded') $txCls = 'bg-purple-lt';
+                          elseif ($tx['status'] === 'refunded') $txCls = 'bg-info-lt';
+                        ?>
+                        <span class="badge <?= $txCls ?> text-uppercase"><?= e(str_replace('_', ' ', (string)$tx['status'])) ?></span>
+                      </td>
+                      <td class="small text-uppercase"><?= e($tx['payment_method'] ?: '—') ?></td>
+                      <td class="small text-secondary"><?= e($tx['failure_reason'] ?: ($tx['response_code'] ?: '—')) ?></td>
+                      <td class="small text-secondary"><?= !empty($tx['created_at']) ? date('d M Y, H:i', strtotime($tx['created_at'])) : '—' ?></td>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          <?php endif; ?>
+        </div>
+
         <!-- Customer & Shipping Information Card -->
         <div class="card border-0 shadow-sm">
           <div class="card-header bg-transparent py-3">
@@ -232,15 +368,16 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
               </div>
 
               <div class="mb-3">
-                <label class="form-label fw-semibold" for="payment_status">
-                  Payment Status
-                  <span class="badge bg-light text-muted border text-uppercase ms-1"><?= e($order['payment_method']) ?></span>
-                </label>
-                <select class="form-select" id="payment_status" name="payment_status">
-                  <?php foreach (['pending' => 'Pending Payment', 'awaiting_verification' => 'Awaiting Verification', 'paid' => 'Paid / Confirmed', 'refunded' => 'Refunded'] as $psKey => $psLbl): ?>
-                    <option value="<?= $psKey ?>" <?= $order['payment_status'] === $psKey ? 'selected' : '' ?>><?= $psLbl ?></option>
-                  <?php endforeach; ?>
-                </select>
+                <label class="form-label fw-semibold">Payment Status</label>
+                <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light border">
+                  <span class="badge bg-dark-lt text-uppercase"><?= e($order['payment_method']) ?></span>
+                  <span class="badge <?= $psClass ?>"><?= e($psLabel) ?></span>
+                </div>
+                <small class="form-hint">
+                  <?= ($order['payment_method'] ?? '') === 'cashfree'
+                      ? 'Verified exclusively by Cashfree webhook/API sync.'
+                      : 'Use Audited Payment Reconciliation below to change offline payment status.' ?>
+                </small>
               </div>
 
               <div class="mb-3">
@@ -273,6 +410,24 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
                 <span class="text-secondary small">Payment Mode</span>
                 <span class="fw-semibold text-uppercase small"><?= e($order['payment_method']) ?></span>
               </div>
+              <?php if (!empty($latestTx['gateway_order_id'])): ?>
+                <div class="list-group-item d-flex justify-content-between py-2 px-3">
+                  <span class="text-secondary small">Latest Gateway Order</span>
+                  <span class="font-monospace small"><?= e($latestTx['gateway_order_id']) ?></span>
+                </div>
+              <?php endif; ?>
+              <?php if (!empty($latestTx['gateway_payment_id'])): ?>
+                <div class="list-group-item d-flex justify-content-between py-2 px-3">
+                  <span class="text-secondary small">Gateway Payment ID</span>
+                  <span class="font-monospace small"><?= e($latestTx['gateway_payment_id']) ?></span>
+                </div>
+              <?php endif; ?>
+              <?php if (!empty($latestTx['response_code'])): ?>
+                <div class="list-group-item d-flex justify-content-between py-2 px-3">
+                  <span class="text-secondary small">Response Code</span>
+                  <span class="badge bg-light text-dark border small"><?= e($latestTx['response_code']) ?></span>
+                </div>
+              <?php endif; ?>
               <div class="list-group-item d-flex justify-content-between py-2 px-3">
                 <span class="text-secondary small">Placed At</span>
                 <span class="text-secondary small"><?= date('d M Y, H:i', strtotime($order['created_at'])) ?></span>
@@ -282,6 +437,46 @@ if (strlen($cleanPhone) === 10) $cleanPhone = '91' . $cleanPhone;
                 <span class="text-secondary small"><?= date('d M Y, H:i', strtotime($order['updated_at'] ?? $order['created_at'])) ?></span>
               </div>
             </div>
+            <?php if (($order['payment_method'] ?? '') === 'cashfree' && !empty($latestTx['gateway_order_id'])): ?>
+              <div class="p-3 border-top">
+                <form action="<?= base_url('/admin/orders/' . (int)$order['id'] . '/cashfree-sync') ?>" method="post">
+                  <?= csrf_field() ?>
+                  <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+                    <i class="ti ti-refresh me-1"></i> Sync Status from Cashfree
+                  </button>
+                </form>
+              </div>
+            <?php elseif (($order['payment_method'] ?? '') !== 'cashfree'): ?>
+              <div class="p-3 border-top">
+                <button type="button" class="btn btn-outline-secondary btn-sm w-100" data-bs-toggle="collapse" data-bs-target="#manual-reconcile-box">
+                  <i class="ti ti-shield-check me-1"></i> Manual Payment Reconciliation
+                </button>
+                <div class="collapse mt-3" id="manual-reconcile-box">
+                  <form action="<?= base_url('/admin/orders/' . (int)$order['id'] . '/payment-reconcile') ?>" method="post">
+                    <?= csrf_field() ?>
+                    <div class="mb-2">
+                      <label class="form-label small fw-semibold" for="reconcile_status">Verified Payment Status</label>
+                      <select class="form-select form-select-sm" id="reconcile_status" name="reconcile_status" required>
+                        <?php foreach (['paid' => 'Paid', 'failed' => 'Failed', 'cancelled' => 'Cancelled', 'partially_refunded' => 'Partially Refunded', 'refunded' => 'Refunded'] as $rk => $rl): ?>
+                          <option value="<?= $rk ?>" <?= ($order['payment_status'] ?? '') === $rk ? 'selected' : '' ?>><?= $rl ?></option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+                    <div class="mb-2">
+                      <label class="form-label small fw-semibold" for="reconcile_reference">Bank UTR / Receipt Reference *</label>
+                      <input type="text" class="form-control form-control-sm font-monospace" id="reconcile_reference" name="reconcile_reference" minlength="4" maxlength="64" required placeholder="e.g. UTR4123987612">
+                    </div>
+                    <div class="mb-2">
+                      <label class="form-label small fw-semibold" for="reconcile_reason">Audit Reason *</label>
+                      <input type="text" class="form-control form-control-sm" id="reconcile_reason" name="reconcile_reason" minlength="8" maxlength="200" required placeholder="Verified in bank statement / cash receipt">
+                    </div>
+                    <button type="submit" class="btn btn-warning btn-sm w-100 fw-semibold">
+                      Save Audited Payment Update
+                    </button>
+                  </form>
+                </div>
+              </div>
+            <?php endif; ?>
           </div>
         </div>
       </div>

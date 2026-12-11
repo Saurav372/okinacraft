@@ -162,6 +162,76 @@ class CatalogService
                 ]);
             }
 
+            if (!$db->tableExists('payment_transactions')) {
+                $txFieldsDef = [
+                    'id'                 => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
+                    'order_id'           => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
+                    'gateway'            => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'cashfree'],
+                    'gateway_order_id'   => ['type' => 'VARCHAR', 'constraint' => 64],
+                    'gateway_payment_id' => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'payment_session_id' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
+                    'amount'             => ['type' => 'DECIMAL', 'constraint' => '12,2', 'default' => '0.00'],
+                    'currency'           => ['type' => 'VARCHAR', 'constraint' => 3, 'default' => 'INR'],
+                    'status'             => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'pending'],
+                    'payment_method'     => ['type' => 'VARCHAR', 'constraint' => 50, 'null' => true],
+                    'response_code'      => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'failure_reason'     => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
+                    'created_at'         => ['type' => 'DATETIME', 'null' => true],
+                    'updated_at'         => ['type' => 'DATETIME', 'null' => true],
+                ];
+                $addTxTable = static function (bool $withFk) use ($forge, $txFieldsDef): void {
+                    $forge->reset();
+                    $forge->addField($txFieldsDef);
+                    $forge->addKey('id', true);
+                    $forge->addKey('order_id');
+                    $forge->addKey('status');
+                    $forge->addUniqueKey('gateway_order_id');
+                    if ($withFk) {
+                        $forge->addForeignKey('order_id', 'orders', 'id', 'CASCADE', 'CASCADE');
+                    }
+                    $forge->createTable('payment_transactions', true);
+                };
+                try {
+                    $addTxTable(true);
+                } catch (\Throwable) {
+                    $addTxTable(false);
+                }
+            } else {
+                $txFields = $db->getFieldNames('payment_transactions') ?: [];
+                $extraTxCols = [
+                    'gateway_payment_id' => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'payment_method'     => ['type' => 'VARCHAR', 'constraint' => 50, 'null' => true],
+                    'response_code'      => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'failure_reason'     => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
+                ];
+                foreach ($extraTxCols as $col => $def) {
+                    if (!in_array($col, $txFields, true)) {
+                        $forge->addColumn('payment_transactions', [$col => $def]);
+                    }
+                }
+                try {
+                    $db->query('CREATE UNIQUE INDEX IF NOT EXISTS uniq_payment_tx_gateway_order ON payment_transactions (gateway_order_id)');
+                } catch (\Throwable) {
+                }
+            }
+
+            if (!$db->tableExists('payment_webhook_events')) {
+                $forge->reset();
+                $forge->addField([
+                    'id'               => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
+                    'gateway'          => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'cashfree'],
+                    'event_key'        => ['type' => 'VARCHAR', 'constraint' => 128],
+                    'event_type'       => ['type' => 'VARCHAR', 'constraint' => 80],
+                    'gateway_order_id' => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
+                    'status'           => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'processed'],
+                    'created_at'       => ['type' => 'DATETIME', 'null' => true],
+                ]);
+                $forge->addKey('id', true);
+                $forge->addUniqueKey('event_key');
+                $forge->addKey('gateway_order_id');
+                $forge->createTable('payment_webhook_events', true);
+            }
+
             $imgFields = $db->getFieldNames('product_images');
             if ($imgFields && !in_array('variant_value', $imgFields, true)) {
                 $forge->addColumn('product_images', [

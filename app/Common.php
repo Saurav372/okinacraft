@@ -92,9 +92,15 @@ if (!function_exists('sanitize_rich_html')) {
 }
 
 if (!function_exists('store_setting')) {
-    function store_setting(string $key, string $default = ''): string
+    function store_setting(string $key, string $default = '', bool $refreshCache = false): string
     {
         static $cache = null;
+        if ($refreshCache) {
+            $cache = null;
+            if ($key === '') {
+                return '';
+            }
+        }
         if ($cache === null) {
             $cache = [];
             $db = \Config\Database::connect();

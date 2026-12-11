@@ -209,12 +209,16 @@ class StoreController extends BaseController
             }
         }
 
+        $cashfree = new \App\Libraries\CashfreeService();
+
         return view('store/checkout', [
             'pageTitle'      => 'Checkout – ' . store_setting('store_name', 'Okina Craft'),
             'activeNav'      => '',
             'cart'           => $cartSummary,
             'customer'       => $customer,
             'googleClientId' => store_setting('google_client_id', ''),
+            'cashfreeReady'  => $cashfree->isConfigured(),
+            'cashfreeEnv'    => $cashfree->getEnvironment(),
             'old'            => $old,
         ]);
     }
@@ -226,10 +230,15 @@ class StoreController extends BaseController
             return redirect()->to('/cart');
         }
 
+        $cashfreeReady = (new \App\Libraries\CashfreeService())->isConfigured();
         $codEnabled = store_setting('cod_enabled', '0') === '1';
-        $allowedPaymentMethods = $codEnabled ? ['upi', 'cod'] : ['upi'];
+        $allowedPaymentMethods = $cashfreeReady ? ['cashfree', 'upi'] : ['upi'];
+        if ($codEnabled) {
+            $allowedPaymentMethods[] = 'cod';
+        }
+        $defaultMethod = $cashfreeReady ? 'cashfree' : 'upi';
         $selectedPaymentMethod = (string)$this->request->getPost('payment_method');
-        $paymentMethod = in_array($selectedPaymentMethod, $allowedPaymentMethods, true) ? $selectedPaymentMethod : 'upi';
+        $paymentMethod = in_array($selectedPaymentMethod, $allowedPaymentMethods, true) ? $selectedPaymentMethod : $defaultMethod;
 
         $customerAuth = new \App\Libraries\CustomerAuthService();
         $customerId = $customerAuth->id();
@@ -267,6 +276,34 @@ class StoreController extends BaseController
             session()->setFlashdata('checkout_old', $data);
             session()->setFlashdata('error', implode(' ', $errors));
             return redirect()->to('/checkout');
+        }
+
+        // Prevent duplicate pending local orders on rapid double-submit or retry with unchanged details
+        $cartSignatureItems = array_map(static fn($it) => [
+            'pid'  => (int)$it['product_id'],
+            'vid'  => $it['variant_id'],
+            'qty'  => (int)$it['quantity'],
+            'note' => (string)($it['custom_note'] ?? ''),
+            'path' => (string)($it['custom_design_path'] ?? ''),
+        ], $cartSummary['items']);
+        $checkoutHash = sha1(json_encode([$customerId, $cartSignatureItems, $cartSummary['total'], $data]));
+        $activeSig = session()->get('_active_checkout_sig');
+        if (
+            $paymentMethod === 'cashfree'
+            && is_array($activeSig)
+            && ($activeSig['hash'] ?? '') === $checkoutHash
+            && !empty($activeSig['order_id'])
+        ) {
+            $existingOrder = (new OrderModel())->find((int)$activeSig['order_id']);
+            if (
+                $existingOrder
+                && (int)($existingOrder['customer_id'] ?? 0) === (int)$customerId
+                && ($existingOrder['order_status'] ?? '') === 'pending'
+                && ($existingOrder['payment_status'] ?? '') !== 'paid'
+                && ($existingOrder['payment_method'] ?? '') === 'cashfree'
+            ) {
+                return redirect()->to('/payment/cashfree/pay/' . (int)$existingOrder['id']);
+            }
         }
 
         $db = Database::connect();
@@ -336,7 +373,12 @@ class StoreController extends BaseController
             }
 
             $db->transComplete();
-            $this->cart->clear();
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('Database transaction failed while saving order.');
+            }
+            if ($paymentMethod !== 'cashfree') {
+                $this->cart->clear();
+            }
 
             // Save shipping address to customer's Saved Addresses (avoiding duplicates)
             if ($customerId) {
@@ -402,19 +444,30 @@ class StoreController extends BaseController
             $recent[] = $orderNumber;
             session()->set('_recent_orders', $recent);
 
+            if ($paymentMethod === 'cashfree') {
+                session()->set('_retrying_order_id', $orderId);
+                session()->set('_active_checkout_sig', ['order_id' => $orderId, 'hash' => $checkoutHash]);
+                return redirect()->to('/payment/cashfree/pay/' . $orderId);
+            }
+
+            session()->remove('_active_checkout_sig');
             return redirect()->to('/order/' . urlencode($orderNumber));
         } catch (\Throwable $e) {
             $db->transRollback();
+            log_message('error', 'Checkout order creation failed: ' . $e->getMessage());
             session()->setFlashdata('checkout_old', $data);
-            session()->setFlashdata('error', 'Failed to create order: ' . $e->getMessage());
+            session()->setFlashdata('error', 'Unable to place your order right now. Please try again or contact support.');
             return redirect()->to('/checkout');
         }
     }
 
-    public function orderSuccess(string $orderNumber)
+    public function orderSuccess(string $orderRef)
     {
         $orderModel = new OrderModel();
-        $order = $orderModel->where('order_number', $orderNumber)->first();
+        $order = $orderModel->where('order_number', $orderRef)->first();
+        if (!$order && ctype_digit($orderRef)) {
+            $order = $orderModel->find((int)$orderRef);
+        }
         if (!$order) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
@@ -424,15 +477,27 @@ class StoreController extends BaseController
 
         $recent = session()->get('_recent_orders') ?? [];
         $isAdmin = (new \App\Libraries\AuthService())->check();
+        $orderNumber = (string)$order['order_number'];
         if (!in_array($orderNumber, $recent, true) && !$isAdmin) {
-            session()->setFlashdata('info', 'Please verify your Order Number and Email/Phone to view this order.');
-            return redirect()->to('/account?order=' . urlencode($orderNumber));
+            $custId = (new \App\Libraries\CustomerAuthService())->id();
+            $ownsOrder = $custId && ((int)($order['customer_id'] ?? 0) === (int)$custId);
+            if (!$ownsOrder) {
+                session()->setFlashdata('info', 'Please verify your Order Number and Email/Phone to view this order.');
+                return redirect()->to('/account?order=' . urlencode($orderNumber));
+            }
+        }
+
+        $latestPaidTx = null;
+        try {
+            $latestPaidTx = (new \App\Models\PaymentTransactionModel())->getLatestPaidByOrderId((int)$order['id']);
+        } catch (\Throwable) {
         }
 
         return view('store/order_success', [
-            'pageTitle' => 'Order Confirmed #' . $order['order_number'] . ' – ' . store_setting('store_name', 'Okina Craft'),
-            'activeNav' => '',
-            'order'     => $order,
+            'pageTitle'    => 'Order Confirmed #' . $order['order_number'] . ' – ' . store_setting('store_name', 'Okina Craft'),
+            'activeNav'    => '',
+            'order'        => $order,
+            'latestPaidTx' => $latestPaidTx,
         ]);
     }
 
