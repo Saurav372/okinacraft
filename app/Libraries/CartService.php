@@ -455,7 +455,7 @@ class CartService
                 }
             }
 
-            $lineTotal = $unitPrice * $qty;
+            $lineTotal = (float)round($unitPrice * $qty);
             $subtotal += $lineTotal;
             $count += $qty;
 
@@ -482,7 +482,7 @@ class CartService
 
             $rawCompare = (float)($variant['compare_at_price'] ?? ($product['compare_at_price'] ?? 0));
             $compareUnitPrice = max($baseUnitPrice, $rawCompare);
-            $compareLineTotal = $compareUnitPrice * $qty;
+            $compareLineTotal = (float)round($compareUnitPrice * $qty);
 
             $customNote = trim((string)($row['custom_note'] ?? ''));
             $sizeBreakdown = [];
@@ -500,12 +500,12 @@ class CartService
                             $sizeToken = trim($sizeToken);
                             if (preg_match('/^(\d+)\s*[×x*]\s*(.+)$/u', $sizeToken, $m)) {
                                 $sizeBreakdown[] = [
-                                    'label' => trim($m[2]),
+                                    'label' => $this->formatSizeLabelWithChest($m[2]),
                                     'qty'   => (int)$m[1],
                                 ];
                             } elseif (preg_match('/^(.+?)\s*:\s*(\d+)$/u', $sizeToken, $m)) {
                                 $sizeBreakdown[] = [
-                                    'label' => trim($m[1]),
+                                    'label' => $this->formatSizeLabelWithChest($m[1]),
                                     'qty'   => (int)$m[2],
                                 ];
                             }
@@ -522,7 +522,7 @@ class CartService
                 $userNote = implode(' | ', $remainingNotes);
             }
 
-            $savings = max(0, ($baseUnitPrice - $unitPrice) * $qty);
+            $savings = max(0.0, (float)round($baseUnitPrice * $qty) - $lineTotal);
 
             $hydrated[] = [
                 'key'                   => $key,
@@ -562,16 +562,16 @@ class CartService
         } elseif ($allFreeDelivery || ($freeThreshold > 0 && $subtotal >= $freeThreshold)) {
             $shipping = 0.0;
         } else {
-            $shipping = $flatShipping;
+            $shipping = (float)round($flatShipping);
         }
 
         return [
             'items'             => $hydrated,
             'count'             => $count,
-            'subtotal'          => $subtotal,
+            'subtotal'          => (float)round($subtotal),
             'tax_total'         => round($taxTotal, 2),
             'shipping'          => $shipping,
-            'total'             => $subtotal + $shipping,
+            'total'             => (float)round($subtotal + $shipping),
             'all_free_delivery' => $allFreeDelivery,
             'free_threshold'    => $freeThreshold,
         ];
@@ -691,5 +691,32 @@ class CartService
         }
 
         return (string)($product['featured_image'] ?? ($images[0]['src'] ?? ''));
+    }
+
+    /**
+     * Append chest size in inches (e.g., S -> S (36)) for clear cart size clarity.
+     */
+    private function formatSizeLabelWithChest(string $rawLabel): string
+    {
+        $label = trim($rawLabel);
+        if ($label === '' || preg_match('/\(\d+\)/', $label)) {
+            return $label;
+        }
+
+        $chestMap = [
+            'S'   => '36',
+            'M'   => '38',
+            'L'   => '40',
+            'XL'  => '42',
+            'XXL' => '44',
+            '2XL' => '44',
+        ];
+
+        $upper = strtoupper($label);
+        if (isset($chestMap[$upper])) {
+            return $label . ' (' . $chestMap[$upper] . ')';
+        }
+
+        return $label;
     }
 }

@@ -37,15 +37,15 @@
                   <?= e($item['title']) ?>
                 </a>
                 <div style="font-size:1.4rem;color:var(--color-muted);margin-top:0.3rem;">
-                  <?= e(money_format_inr($item['unit_price'])) ?>
+                  <?= e(money_clean_inr($item['unit_price'])) ?>
                   <?php if (!empty($item['is_bulk_discounted'])): ?>
-                    <span style="text-decoration:line-through;color:#999;margin-left:4px;font-size:1.25rem;"><?= e(money_format_inr($item['base_unit_price'])) ?></span>
+                    <span style="text-decoration:line-through;color:#999;margin-left:4px;font-size:1.25rem;"><?= e(money_clean_inr($item['base_unit_price'])) ?></span>
                   <?php endif; ?>
                 </div>
                 <?php if (!empty($item['is_bulk_discounted'])): ?>
                   <div class="cart-tier-discount-badge">
                     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                    <?= $item['tier_discount_percent'] ?>% Volume Discount (Saved <?= e(money_format_inr($item['savings'])) ?>)
+                    <?= $item['tier_discount_percent'] ?>% Volume Discount (Saved <?= e(money_clean_inr($item['savings'])) ?>)
                   </div>
                 <?php endif; ?>
                 <?php
@@ -103,7 +103,7 @@
                 </div>
               </td>
               <td style="text-align:right;font-size:1.55rem;color:#000;white-space:nowrap;">
-                <?= e(money_format_inr($item['line_total'])) ?>
+                <?= e(money_clean_inr($item['line_total'])) ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -113,7 +113,7 @@
       <div class="cart-footer">
         <div class="cart-totals">
           <span style="font-size:1.5rem;">Subtotal</span>
-          <strong><?= e(money_format_inr($cart['subtotal'])) ?></strong>
+          <strong><?= e(money_clean_inr($cart['subtotal'])) ?></strong>
         </div>
         <div style="font-size:1.35rem;color:var(--color-muted);margin-top:0.4rem;">
           Inclusive of all taxes. Shipping calculated at checkout.

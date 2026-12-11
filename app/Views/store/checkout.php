@@ -130,7 +130,7 @@ $old = $old ?? [];
 
         <div style="margin-top: 2.4rem;">
           <button type="submit" class="button button--full-width">
-            Complete Order · <?= e(money_format_inr($cart['total'])) ?>
+            Complete Order · <?= e(money_clean_inr($cart['total'])) ?>
           </button>
         </div>
             </div>
@@ -172,20 +172,14 @@ $old = $old ?? [];
                     Note: <?= e($item['user_note']) ?>
                   </div>
                 <?php endif; ?>
-                <div style="font-size:1.2rem;color:var(--color-muted);margin-top:0.3rem;">
-                  <?= e(money_short_inr($item['unit_price'])) ?>/pc
-                  <?php if (isset($item['gst_rate']) && (float)$item['gst_rate'] > 0): ?>
-                    &middot; <span>Incl. <?= (float)$item['gst_rate'] ?>% GST</span>
-                  <?php endif; ?>
-                </div>
                 <?php if (!empty($item['is_bulk_discounted'])): ?>
                   <div style="font-size:1.15rem;color:#16a34a;font-weight:600;">
-                    <?= $item['tier_discount_percent'] ?>% Volume Discount (Saved <?= e(money_short_inr($item['savings'])) ?>)
+                    <?= $item['tier_discount_percent'] ?>% Volume Discount (Saved <?= e(money_clean_inr($item['savings'])) ?>)
                   </div>
                 <?php endif; ?>
               </div>
               <div style="font-size:1.45rem;color:#000;white-space:nowrap;">
-                <?= e(money_short_inr($item['line_total'])) ?>
+                <?= e(money_clean_inr($item['line_total'])) ?>
               </div>
             </div>
           <?php endforeach; ?>
@@ -194,15 +188,18 @@ $old = $old ?? [];
         <div style="border-top:1px solid rgba(0,0,0,0.1);padding-top:1.4rem;display:flex;flex-direction:column;gap:0.8rem;font-size:1.5rem;">
           <div style="display:flex;justify-content:space-between;">
             <span>Subtotal</span>
-            <span><?= e(money_short_inr($cart['subtotal'])) ?></span>
+            <span><?= e(money_clean_inr($cart['subtotal'])) ?></span>
           </div>
           <div style="display:flex;justify-content:space-between;">
             <span>Shipping</span>
-            <span><?= $cart['shipping'] == 0 ? '<strong style="color:#065f46;">FREE</strong>' : e(money_short_inr($cart['shipping'])) ?></span>
+            <span><?= $cart['shipping'] == 0 ? '<strong style="color:#065f46;">FREE</strong>' : e(money_clean_inr($cart['shipping'])) ?></span>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:1.8rem;font-weight:700;color:#000;border-top:1px solid rgba(0,0,0,0.1);padding-top:1.2rem;margin-top:0.4rem;">
             <span>Total</span>
-            <span><?= e(money_format_inr($cart['total'])) ?></span>
+            <span><?= e(money_clean_inr($cart['total'])) ?></span>
+          </div>
+          <div style="font-size:1.25rem;color:var(--color-muted);text-align:right;margin-top:-0.4rem;">
+            Inclusive of all taxes (GST)
           </div>
         </div>
       </aside>
