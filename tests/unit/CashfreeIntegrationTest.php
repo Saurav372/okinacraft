@@ -156,16 +156,18 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
         array $paymentsPayload = [],
         array $refundsPayload = [],
         ?array $createResponse = null,
-        ?\Throwable $createException = null
+        ?\Throwable $createException = null,
+        ?\Throwable $fetchException = null
     ): CashfreeService {
-        return new class($orderPayload, $paymentsPayload, $refundsPayload, $createResponse, $createException) extends CashfreeService {
+        return new class($orderPayload, $paymentsPayload, $refundsPayload, $createResponse, $createException, $fetchException) extends CashfreeService {
             private ?array $orderPayload;
             private array $paymentsPayload;
             private array $refundsPayload;
             private ?array $createResponse;
             private ?\Throwable $createException;
+            private ?\Throwable $fetchException;
 
-            public function __construct(?array $o, array $p, array $r, ?array $cr, ?\Throwable $ce)
+            public function __construct(?array $o, array $p, array $r, ?array $cr, ?\Throwable $ce, ?\Throwable $fe = null)
             {
                 parent::__construct(new CashfreeConfig());
                 $this->orderPayload = $o;
@@ -173,6 +175,7 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
                 $this->refundsPayload = $r;
                 $this->createResponse = $cr;
                 $this->createException = $ce;
+                $this->fetchException = $fe;
             }
 
             public function buildClient(): object
@@ -218,6 +221,9 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
 
             public function fetchOrder(string $gatewayOrderId): ?object
             {
+                if ($this->fetchException !== null) {
+                    throw $this->fetchException;
+                }
                 if ($this->orderPayload === null) {
                     return null;
                 }
@@ -298,6 +304,21 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
         $this->assertContains('CASHFREE_API_VERSION', $cfg->validateMissing());
         $this->assertContains('CASHFREE_API_VERSION', $svc->validateConfiguration());
         $this->assertFalse($svc->isConfigured());
+    }
+
+    public function testCredentialsLoadedOnlyFromEnvAndNotDatabase(): void
+    {
+        $settings = new \App\Models\SettingModel();
+        $settings->setSetting('cashfree_enabled', '1');
+        $settings->setSetting('cashfree_app_id', 'DB_FAKE_APP');
+        $settings->setSetting('cashfree_secret_key', 'DB_FAKE_SECRET');
+
+        // Empty .env credentials must NOT fall back to DB rows
+        $this->setEnv('sandbox', '', '', '2025-01-01', 'true');
+        $svc = new CashfreeService(new CashfreeConfig());
+        $this->assertFalse($svc->isConfigured());
+        $this->assertContains('CASHFREE_APP_ID', $svc->validateConfiguration());
+        $this->assertContains('CASHFREE_SECRET_KEY', $svc->validateConfiguration());
     }
 
     // ---- 2. ORDER CREATION TESTS ----
@@ -477,9 +498,10 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
     /**
      * @return array{0: string, 1: string}
      */
-    private function signWebhook(string $body, string $ts = '1700000100'): array
+    private function signWebhook(string $body, ?string $ts = null): array
     {
-        return [base64_encode(hash_hmac('sha256', $ts . $body, 'TEST_SECRET_KEY', true)), $ts];
+        $timestamp = $ts ?? (string)time();
+        return [base64_encode(hash_hmac('sha256', $timestamp . $body, 'TEST_SECRET_KEY', true)), $timestamp];
     }
 
     public function testWebhookValidInvalidMissingDuplicateOutOfOrderAndUnknown(): void
@@ -536,6 +558,72 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
         $this->assertSame(200, $resUnk->getStatusCode());
         $unkJson = json_decode((string)$resUnk->getBody(), true);
         $this->assertTrue(is_array($unkJson) && !empty($unkJson['ignored']));
+    }
+
+    public function testWebhookReplayTimestampValidationConcurrentLockAndFailureRetry(): void
+    {
+        $order = $this->seedOrder('1098.00');
+        $orderModel = new OrderModel();
+        $txModel = new PaymentTransactionModel();
+        $eventModel = new \App\Models\PaymentWebhookEventModel();
+        $gwId = 'WH_SEC_1';
+        $txModel->insert([
+            'order_id' => $order['id'], 'gateway' => 'cashfree', 'gateway_order_id' => $gwId,
+            'amount' => '1098.00', 'currency' => 'INR', 'status' => 'pending',
+        ]);
+
+        // 1. Stale webhook timestamp (valid signature, expired timestamp) -> 401 rejected
+        $eventTime = '2026-12-12T02:05:00Z';
+        $body = (string)json_encode([
+            'type'       => 'PAYMENT_SUCCESS_WEBHOOK',
+            'event_time' => $eventTime,
+            'data'       => ['order' => ['order_id' => $gwId], 'payment' => ['cf_payment_id' => 'cfp_replay_1']],
+        ]);
+        [$staleSig, $staleTs] = $this->signWebhook($body, (string)(time() - 900));
+        $ctrlValidMock = new CashfreeWebhookController($this->makeMockService(
+            ['order_id' => $gwId, 'order_amount' => 1098.0, 'order_currency' => 'INR', 'order_status' => 'PAID'],
+            [['cf_payment_id' => 'cfp_replay_1', 'payment_status' => 'SUCCESS', 'payment_group' => 'upi']]
+        ));
+        $ctrlValidMock->initController(Services::request(), Services::response(), Services::logger());
+        $this->assertSame(401, $ctrlValidMock->processRawWebhook($body, $staleSig, $staleTs)->getStatusCode());
+        $this->assertSame('pending', $this->findOrderRow($orderModel, (int)$order['id'])['payment_status']);
+
+        // Future timestamp outside tolerance -> 401 rejected
+        [$futureSig, $futureTs] = $this->signWebhook($body, (string)(time() + 900));
+        $this->assertSame(401, $ctrlValidMock->processRawWebhook($body, $futureSig, $futureTs)->getStatusCode());
+
+        // 2. Processing failure releases claim so Cashfree retry can succeed cleanly
+        [$freshSig, $freshTs] = $this->signWebhook($body);
+        $ctrlFail = new CashfreeWebhookController($this->makeMockService(
+            null,
+            [],
+            [],
+            null,
+            null,
+            new \RuntimeException('Temporary Cashfree timeout')
+        ));
+        $ctrlFail->initController(Services::request(), Services::response(), Services::logger());
+        $failRes = $ctrlFail->processRawWebhook($body, $freshSig, $freshTs);
+        $this->assertSame(500, $failRes->getStatusCode());
+        $this->assertSame('pending', $this->findOrderRow($orderModel, (int)$order['id'])['payment_status']);
+
+        $eventKey = hash('sha256', implode('|', ['PAYMENT_SUCCESS_WEBHOOK', $gwId, 'cfp_replay_1', $eventTime]));
+        $this->assertFalse($eventModel->hasProcessed($eventKey));
+
+        // 3. Simulate concurrent in-flight duplicate ('processing' claim already held)
+        $this->assertSame('claimed', $eventModel->claimProcessing($eventKey, 'PAYMENT_SUCCESS_WEBHOOK', $gwId));
+        $dupConcurrentRes = $ctrlValidMock->processRawWebhook($body, $freshSig, $freshTs);
+        $this->assertSame(200, $dupConcurrentRes->getStatusCode());
+        $dupJson = json_decode((string)$dupConcurrentRes->getBody(), true);
+        $this->assertTrue(is_array($dupJson) && !empty($dupJson['deduplicated']) && !empty($dupJson['in_progress']));
+        $this->assertSame('pending', $this->findOrderRow($orderModel, (int)$order['id'])['payment_status']);
+
+        // Release simulated concurrent lock, then execute Cashfree retry -> 200 PAID
+        $eventModel->releaseClaim($eventKey);
+        $retryRes = $ctrlValidMock->processRawWebhook($body, $freshSig, $freshTs);
+        $this->assertSame(200, $retryRes->getStatusCode());
+        $this->assertTrue($eventModel->hasProcessed($eventKey));
+        $this->assertSame('paid', $this->findOrderRow($orderModel, (int)$order['id'])['payment_status']);
     }
 
     // ---- 5. RETRY & CONCURRENCY TESTS ----

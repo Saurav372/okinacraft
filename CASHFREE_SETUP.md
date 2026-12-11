@@ -6,7 +6,7 @@ This guide covers the manual configuration steps for the Cashfree Hosted Redirec
 
 ## 1. Environment Configuration (`.env`)
 
-Add the following placeholder variables to your server `.env` file (or configure them via **Admin → Settings → Cashfree Payment Gateway**):
+Add the following placeholder variables to your server `.env` file (**the only supported storage location** for Cashfree credentials and gateway environment):
 
 ```dotenv
 CASHFREE_ENABLED = true
@@ -16,10 +16,11 @@ CASHFREE_SECRET_KEY = YOUR_CASHFREE_SECRET_KEY
 CASHFREE_API_VERSION = 2025-01-01
 CASHFREE_HTTP_TIMEOUT = 15
 CASHFREE_CONNECT_TIMEOUT = 5
+CASHFREE_WEBHOOK_TOLERANCE = 300
 ```
 
 - `CASHFREE_ENV`: Use `sandbox` for testing and switch manually to `production` only when going live with live credentials.
-- Settings entered in **Admin → Settings → Cashfree Payment Gateway** override `.env` values when non-empty. Leaving the Admin Secret Key field blank preserves any previously saved secret or falls back to `.env`.
+- **Admin → Settings → Cashfree Payment Gateway** only controls enabling/disabling Cashfree checkout on the storefront; API credentials are never persisted in the database or rendered in Admin Settings.
 
 ---
 

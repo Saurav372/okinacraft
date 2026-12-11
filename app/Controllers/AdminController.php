@@ -592,8 +592,8 @@ class AdminController extends BaseController
             return redirect()->to('/admin/orders');
         }
 
+        $cf = new \App\Libraries\CashfreeService();
         try {
-            $cf = new \App\Libraries\CashfreeService();
             $sync = $cf->verifyAndSyncOrder($order);
             if (!empty($sync['paid'])) {
                 $ref = (string)(($sync['gateway_payment_id'] ?? '') ?: ($sync['gateway_order_id'] ?? ''));
@@ -602,7 +602,16 @@ class AdminController extends BaseController
                 session()->setFlashdata('info', 'Cashfree status synced: ' . ($sync['status'] ?? 'PENDING') . ' — ' . ($sync['message'] ?? ''));
             }
         } catch (\Throwable $e) {
-            session()->setFlashdata('error', 'Cashfree sync failed: ' . $e->getMessage());
+            $errInfo = $cf->classifyError($e);
+            $cf->logPaymentEvent('error', [
+                'order_id'        => $id,
+                'event_type'      => 'admin_manual_sync',
+                'payment_status'  => (string)($order['payment_status'] ?? 'pending'),
+                'api_status_code' => $errInfo['http_code'],
+                'error_category'  => $errInfo['category'],
+            ]);
+            log_message('error', 'Admin Cashfree sync failed [order_id=' . $id . ']: ' . $cf->sanitizeSensitiveText($e->getMessage()));
+            session()->setFlashdata('error', 'Cashfree payment sync failed. Technical details have been logged server-side.');
         }
 
         return redirect()->to('/admin/orders/' . $id);
@@ -614,15 +623,21 @@ class AdminController extends BaseController
         $settingModel = new SettingModel();
         $policyModel = new PolicyModel();
         $cf = new \App\Libraries\CashfreeService();
+        $settingsMap = $settingModel->getAllAsMap();
+        // Never expose legacy or stored gateway credential values to views.
+        unset($settingsMap['cashfree_app_id'], $settingsMap['cashfree_secret_key']);
 
         return view('admin/settings', [
-            'pageTitle'            => 'Settings – Admin',
-            'adminNav'             => 'settings',
-            'admin'                => $admin,
-            'settings'             => $settingModel->getAllAsMap(),
-            'policies'             => $policyModel->orderBy('slug', 'ASC')->findAll(),
-            'cashfreeSdkInstalled' => $cf->isSdkAvailable(),
-            'cashfreeWebhookUrl'   => base_url('/webhooks/cashfree'),
+            'pageTitle'             => 'Settings – Admin',
+            'adminNav'              => 'settings',
+            'admin'                 => $admin,
+            'settings'              => $settingsMap,
+            'policies'              => $policyModel->orderBy('slug', 'ASC')->findAll(),
+            'cashfreeSdkInstalled'  => $cf->isSdkAvailable(),
+            'cashfreeEnvMode'       => $cf->getEnvironment(),
+            'cashfreeMissingEnv'    => $cf->validateConfiguration(),
+            'cashfreeEnvConfigured' => $cf->isConfigured(),
+            'cashfreeWebhookUrl'    => base_url('/webhooks/cashfree'),
         ]);
     }
 
@@ -667,18 +682,12 @@ class AdminController extends BaseController
 
         if ($section === 'cashfree') {
             $cfEnabled = $this->request->getPost('cashfree_enabled') === '1' ? '1' : '0';
-            $cfEnv = $this->request->getPost('cashfree_env') === 'production' ? 'production' : 'sandbox';
-            $cfAppId = trim((string)$this->request->getPost('cashfree_app_id'));
-            $cfSecret = trim((string)$this->request->getPost('cashfree_secret_key'));
-
             $settingModel->setSetting('cashfree_enabled', $cfEnabled);
-            $settingModel->setSetting('cashfree_env', $cfEnv);
-            $settingModel->setSetting('cashfree_app_id', $cfAppId);
-            if ($cfSecret !== '') {
-                $settingModel->setSetting('cashfree_secret_key', $cfSecret);
-            }
 
-            session()->setFlashdata('success', 'Cashfree Payment Gateway settings saved (' . strtoupper($cfEnv) . ').');
+            // Credentials belong strictly in server .env; remove any legacy DB entries if present.
+            $settingModel->whereIn('setting_key', ['cashfree_app_id', 'cashfree_secret_key'])->delete();
+
+            session()->setFlashdata('success', 'Cashfree checkout toggle updated. API credentials remain managed strictly via server .env.');
             return redirect()->to('/admin/settings');
         }
 

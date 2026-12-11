@@ -67,6 +67,19 @@ class CashfreeWebhookController extends BaseController
             ]);
         }
 
+        if (!$this->cashfree->isWebhookTimestampFresh($timestamp)) {
+            $this->cashfree->logPaymentEvent('warning', [
+                'event_type'      => 'webhook_timestamp',
+                'payment_status'  => null,
+                'api_status_code' => 401,
+                'error_category'  => 'timestamp_invalid',
+            ]);
+            return $this->response->setStatusCode(401)->setJSON([
+                'ok'    => false,
+                'error' => 'Expired or invalid webhook timestamp.',
+            ]);
+        }
+
         $payload = json_decode($rawBody, true);
         if (!is_array($payload)) {
             $this->cashfree->logPaymentEvent('warning', [
@@ -94,7 +107,8 @@ class CashfreeWebhookController extends BaseController
         ]));
 
         $eventModel = new PaymentWebhookEventModel();
-        if ($eventModel->hasProcessed($eventKey)) {
+        $claim = $eventModel->claimProcessing($eventKey, $eventType, $gatewayOrderId);
+        if ($claim !== 'claimed') {
             $this->cashfree->logPaymentEvent('info', [
                 'gateway_order_id' => $gatewayOrderId,
                 'event_type'       => $eventType,
@@ -104,11 +118,12 @@ class CashfreeWebhookController extends BaseController
             return $this->response->setStatusCode(200)->setJSON([
                 'ok'           => true,
                 'deduplicated' => true,
+                'in_progress'  => ($claim === 'duplicate_in_progress'),
             ]);
         }
 
         if ($gatewayOrderId === '') {
-            $eventModel->recordEvent($eventKey, $eventType, '', 'ignored_no_order_id');
+            $eventModel->markCompleted($eventKey, 'ignored_no_order_id');
             return $this->response->setStatusCode(200)->setJSON(['ok' => true, 'ignored' => true]);
         }
 
@@ -121,7 +136,7 @@ class CashfreeWebhookController extends BaseController
                 'api_status_code'  => 200,
                 'error_category'   => 'unknown_gateway_order',
             ]);
-            $eventModel->recordEvent($eventKey, $eventType, $gatewayOrderId, 'ignored_unknown_tx');
+            $eventModel->markCompleted($eventKey, 'ignored_unknown_tx');
             return $this->response->setStatusCode(200)->setJSON(['ok' => true, 'ignored' => true]);
         }
 
@@ -136,13 +151,13 @@ class CashfreeWebhookController extends BaseController
                 'api_status_code'  => 200,
                 'error_category'   => 'database_error',
             ]);
-            $eventModel->recordEvent($eventKey, $eventType, $gatewayOrderId, 'ignored_missing_order');
+            $eventModel->markCompleted($eventKey, 'ignored_missing_order');
             return $this->response->setStatusCode(200)->setJSON(['ok' => true, 'ignored' => true]);
         }
 
         try {
             $sync = $this->cashfree->verifyAndSyncOrder($order, $gatewayOrderId);
-            $eventModel->recordEvent($eventKey, $eventType, $gatewayOrderId, 'processed');
+            $eventModel->markCompleted($eventKey, 'processed');
 
             if (!empty($sync['paid']) && !empty($sync['newly_paid'])) {
                 $fresh = $orderModel->find((int)$order['id']) ?: $order;
@@ -164,6 +179,7 @@ class CashfreeWebhookController extends BaseController
                 'status' => $sync['status'] ?? 'OK',
             ]);
         } catch (\Throwable $e) {
+            $eventModel->releaseClaim($eventKey);
             $errInfo = $this->cashfree->classifyError($e);
             $this->cashfree->logPaymentEvent('error', [
                 'order_id'         => (int)$order['id'],

@@ -23,6 +23,8 @@ $storefrontJsVer = defined('FCPATH') && file_exists(FCPATH . 'assets/js/storefro
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="index, follow">
+  <meta name="csrf-token-name" content="<?= e(csrf_token()) ?>">
+  <meta name="csrf-token" content="<?= e(csrf_hash()) ?>">
   <meta name="description" content="Okina Craft – Custom printing, premium oversized t-shirts, hoodies, personalized mouse pads, mugs, and custom gifts.">
   <title><?= e($pageTitle ?? $storeName) ?></title>
   <!-- Favicon & Touch Icons -->

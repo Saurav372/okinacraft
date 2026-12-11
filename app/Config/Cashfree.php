@@ -40,6 +40,11 @@ class Cashfree extends BaseConfig
     public float $httpTimeout = 15.0;
     public float $httpConnectTimeout = 5.0;
 
+    /**
+     * Maximum allowed webhook timestamp age/skew (seconds) for replay protection.
+     */
+    public int $webhookToleranceSeconds = 300;
+
     public function __construct()
     {
         parent::__construct();
@@ -71,6 +76,11 @@ class Cashfree extends BaseConfig
         $rawConnect = env('CASHFREE_CONNECT_TIMEOUT');
         if ($rawConnect !== null && $rawConnect !== '' && is_numeric($rawConnect)) {
             $this->httpConnectTimeout = max(2.0, min(15.0, (float)$rawConnect));
+        }
+
+        $rawTol = env('CASHFREE_WEBHOOK_TOLERANCE');
+        if ($rawTol !== null && $rawTol !== '' && is_numeric($rawTol)) {
+            $this->webhookToleranceSeconds = max(60, min(3600, (int)$rawTol));
         }
     }
 

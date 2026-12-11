@@ -157,30 +157,28 @@
                   </select>
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label fw-semibold">Gateway Environment</label>
-                  <select class="form-select" name="cashfree_env">
-                    <option value="sandbox" <?= ($settings['cashfree_env'] ?? 'sandbox') !== 'production' ? 'selected' : '' ?>>Sandbox (Testing)</option>
-                    <option value="production" <?= ($settings['cashfree_env'] ?? 'sandbox') === 'production' ? 'selected' : '' ?>>Production (Live Payments)</option>
-                  </select>
+                  <label class="form-label fw-semibold">Gateway Environment (from server .env)</label>
+                  <input type="text" class="form-control bg-light fw-semibold text-uppercase" readonly value="<?= e(($cashfreeEnvMode ?? 'sandbox') === 'production' ? 'Production (Live Payments)' : 'Sandbox (Testing)') ?>">
+                  <small class="form-hint">Controlled via <code>CASHFREE_ENV</code> in server <code>.env</code>.</small>
                 </div>
               </div>
 
-              <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                  <label class="form-label fw-semibold">Cashfree App ID (Client ID)</label>
-                  <input type="text" class="form-control font-monospace" name="cashfree_app_id" value="<?= e($settings['cashfree_app_id'] ?? '') ?>" placeholder="TEST...">
-                  <small class="form-hint">Also supports <code>CASHFREE_APP_ID</code> in <code>.env</code> when left empty here.</small>
+              <div class="alert <?= empty($cashfreeMissingEnv) ? 'alert-success' : 'alert-warning' ?> mb-3">
+                <div class="fw-semibold mb-1">
+                  Server Environment Credentials:
+                  <?= empty($cashfreeMissingEnv) ? 'Configured in server .env' : 'Incomplete configuration' ?>
                 </div>
-                <div class="col-md-6">
-                  <label class="form-label fw-semibold">Cashfree Secret Key</label>
-                  <input type="password" class="form-control font-monospace" name="cashfree_secret_key" value="" placeholder="<?= !empty($settings['cashfree_secret_key']) ? 'Saved (leave blank to keep existing)' : 'cfsk_ma_test_...' ?>">
-                  <small class="form-hint">Leave blank to keep existing saved key (or use <code>CASHFREE_SECRET_KEY</code> in <code>.env</code>).</small>
+                <div class="small">
+                  Cashfree App ID, Secret Key, API Version, and Environment must be configured strictly through server environment variables (<code>CASHFREE_APP_ID</code>, <code>CASHFREE_SECRET_KEY</code>, <code>CASHFREE_ENV</code>, <code>CASHFREE_API_VERSION</code>) in <code>.env</code> and are never stored in the database or displayed here.
+                  <?php if (!empty($cashfreeMissingEnv)): ?>
+                    <div class="mt-1"><strong>Missing / Invalid:</strong> <code><?= e(implode(', ', $cashfreeMissingEnv)) ?></code></div>
+                  <?php endif; ?>
                 </div>
               </div>
 
               <div class="mb-3">
                 <label class="form-label fw-semibold">Webhook URL (Configure in Cashfree Dashboard)</label>
-                <input type="text" class="form-control font-monospace bg-light" readonly value="<?= e($cashfreeWebhookUrl ?? base_url('/payment/cashfree/webhook')) ?>">
+                <input type="text" class="form-control font-monospace bg-light" readonly value="<?= e($cashfreeWebhookUrl ?? base_url('/webhooks/cashfree')) ?>">
               </div>
 
               <button type="submit" class="btn btn-dark">

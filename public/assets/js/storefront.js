@@ -264,6 +264,7 @@
         const fd = new FormData();
         fd.append('key', key);
         fd.append('quantity', String(qty));
+        appendCsrfToFormData(fd);
         const resp = await fetch(`${basePath}/api/cart/update`, {
           method: 'POST',
           body: fd,
@@ -288,6 +289,7 @@
       try {
         const fd = new FormData();
         fd.append('key', key);
+        appendCsrfToFormData(fd);
         const resp = await fetch(`${basePath}/api/cart/remove`, {
           method: 'POST',
           body: fd,
@@ -1711,11 +1713,21 @@
   WishlistManager.init();
   window.WishlistManager = WishlistManager;
 
+  function appendCsrfToFormData(fd) {
+    const csrfNameMeta = document.querySelector('meta[name="csrf-token-name"]');
+    const csrfInput = document.querySelector('input[name="csrf_test_name"]') || document.querySelector('meta[name="csrf-token"]');
+    const tokenName = (csrfNameMeta && csrfNameMeta.getAttribute('content')) || (csrfInput && csrfInput.getAttribute('name')) || 'csrf_test_name';
+    const tokenVal = csrfInput ? (csrfInput.value || csrfInput.getAttribute('content')) : '';
+    if (tokenVal) fd.append(tokenName, tokenVal);
+  }
+
   function updateCsrfTokens(tokenName, tokenHash) {
     if (!tokenName || !tokenHash) return;
     document.querySelectorAll(`input[name="${tokenName}"]`).forEach((inp) => {
       inp.value = tokenHash;
     });
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) meta.setAttribute('content', tokenHash);
   }
 
   function resolveAuthRedirect(widget) {

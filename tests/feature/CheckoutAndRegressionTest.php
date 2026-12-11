@@ -14,11 +14,15 @@ use Config\Services;
  * End-to-end checkout, authorization, and regression tests for existing features.
  *
  * @method void assertIsArray(mixed $actual, string $message = '')
+ * @method void assertTrue(mixed $condition, string $message = '')
  * @method void assertSame(mixed $expected, mixed $actual, string $message = '')
  * @method void assertEquals(mixed $expected, mixed $actual, string $message = '')
  * @method void assertCount(int $expectedCount, \Countable|iterable $haystack, string $message = '')
  * @method void assertEmpty(mixed $actual, string $message = '')
  * @method void assertNotEmpty(mixed $actual, string $message = '')
+ * @method void assertNull(mixed $actual, string $message = '')
+ * @method void assertStringContainsString(string $needle, string $haystack, string $message = '')
+ * @method void assertStringNotContainsString(string $needle, string $haystack, string $message = '')
  * @method never fail(string $message = '')
  *
  * @internal
@@ -132,9 +136,6 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
         $settings = new SettingModel();
         $settings->setSetting('cod_enabled', '1');
         $settings->setSetting('cashfree_enabled', '1');
-        $settings->setSetting('cashfree_env', 'sandbox');
-        $settings->setSetting('cashfree_app_id', 'TEST_APP_ID');
-        $settings->setSetting('cashfree_secret_key', 'TEST_SECRET_KEY');
 
         $_ENV['CASHFREE_ENV'] = 'sandbox';
         $_ENV['CASHFREE_APP_ID'] = 'TEST_APP_ID';
@@ -175,14 +176,26 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
         return $row;
     }
 
+    /**
+     * Attach active CI4 CSRF token field to simulated form POST payloads.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function withCsrf(array $params = []): array
+    {
+        $params[csrf_token()] = csrf_hash();
+        return $params;
+    }
+
     public function testEmptyCartRedirectsToCart(): void
     {
         $res = $this->withSession(['_customer_id' => self::$customerId, '_cs_cart' => []])
-            ->post('/checkout', [
+            ->post('/checkout', $this->withCsrf([
                 'name' => 'Buyer One', 'email' => 'buyer1@example.com', 'phone' => '9876543210',
                 'address' => '123 Road', 'city' => 'Pune', 'state' => 'Maharashtra', 'pincode' => '411001',
                 'payment_method' => 'cod',
-            ]);
+            ]));
         $res->assertRedirectTo('/cart');
     }
 
@@ -191,7 +204,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
         $this->addSampleCartItem();
 
         $res = $this->withSession(['_customer_id' => self::$customerId, '_cs_cart' => Services::session()->get('_cs_cart')])
-            ->post('/checkout', [
+            ->post('/checkout', $this->withCsrf([
                 'name'           => 'Buyer One',
                 'email'          => 'not-an-email',
                 'phone'          => '123',
@@ -202,7 +215,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
                 'gst_number'     => 'BADGST',
                 'payment_method' => 'cashfree',
                 'total'          => '1.00', // Tampered frontend total must be ignored
-            ]);
+            ]));
         $res->assertRedirectTo('/checkout');
         $this->assertSame(0, (new OrderModel())->countAllResults());
     }
@@ -212,7 +225,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
         $this->addSampleCartItem();
 
         $res = $this->withSession(['_customer_id' => self::$customerId, '_cs_cart' => Services::session()->get('_cs_cart')])
-            ->post('/checkout', [
+            ->post('/checkout', $this->withCsrf([
                 'name'           => 'Buyer One',
                 'email'          => 'buyer1@example.com',
                 'phone'          => '9876543210',
@@ -223,7 +236,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
                 'pincode'        => '411001',
                 'payment_method' => 'cod',
                 'total'          => '1.00', // Tampered frontend value ignored
-            ]);
+            ]));
 
         /** @var array<string, mixed>|null $order */
         $order = (new OrderModel())->first();
@@ -250,7 +263,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
         $this->addSampleCartItem();
 
         $res = $this->withSession(['_customer_id' => self::$customerId, '_cs_cart' => Services::session()->get('_cs_cart')])
-            ->post('/checkout', [
+            ->post('/checkout', $this->withCsrf([
                 'name'           => 'Buyer One',
                 'email'          => 'buyer1@example.com',
                 'phone'          => '9876543210',
@@ -260,7 +273,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
                 'pincode'        => '411001',
                 'payment_method' => 'cashfree',
                 'total'          => '5.00', // Tampered value ignored
-            ]);
+            ]));
 
         /** @var array<string, mixed>|null $order */
         $order = (new OrderModel())->first();
@@ -289,7 +302,7 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
 
         // Unauthorized other customer cannot call POST /account/orders/{id}/checkout
         $retryRes = $this->withSession(['_customer_id' => self::$otherCustomerId])
-            ->post('/account/orders/' . $oid . '/checkout');
+            ->post('/account/orders/' . $oid . '/checkout', $this->withCsrf());
         $retryRes->assertRedirectTo('/account');
 
         // Unauthorized other customer cannot open /payment/cashfree/pay/{id}
@@ -316,16 +329,16 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
         $acctRes->assertSee('OC-2026/27-7777');
 
         // Guest order tracking
-        $trackRes = $this->post('/account/track', [
+        $trackRes = $this->post('/account/track', $this->withCsrf([
             'order_number' => 'OC-2026/27-7777',
             'contact'      => 'buyer1@example.com',
-        ]);
+        ]));
         $trackRes->assertOK();
         $trackRes->assertSee('OC-2026/27-7777');
 
         // Order cancellation
         $cancelRes = $this->withSession(['_customer_id' => self::$customerId])
-            ->post('/account/orders/' . $oid . '/cancel');
+            ->post('/account/orders/' . $oid . '/cancel', $this->withCsrf());
         $cancelRes->assertRedirectTo('/account');
         $cancelledRow = $this->findOrderRow($orderModel, $oid);
         $this->assertSame('cancelled', $cancelledRow['order_status']);
@@ -363,33 +376,133 @@ final class CheckoutAndRegressionTest extends CIUnitTestCase
 
         // General fulfilment update must NOT flip payment_status to paid
         $this->withSession(['_admin_id' => self::$adminId])
-            ->post('/admin/orders/' . $cfOid, [
+            ->post('/admin/orders/' . $cfOid, $this->withCsrf([
                 'order_status'    => 'confirmed',
                 'payment_status'  => 'paid',
                 'tracking_number' => 'AWB-12345',
-            ])->assertRedirectTo('/admin/orders/' . $cfOid);
+            ]))->assertRedirectTo('/admin/orders/' . $cfOid);
         $cfAfter = $this->findOrderRow($orderModel, $cfOid);
         $this->assertSame('confirmed', $cfAfter['order_status']);
         $this->assertSame('pending', $cfAfter['payment_status']);
 
         // Cashfree orders cannot be reconciled manually
         $this->withSession(['_admin_id' => self::$adminId])
-            ->post('/admin/orders/' . $cfOid . '/payment-reconcile', [
+            ->post('/admin/orders/' . $cfOid . '/payment-reconcile', $this->withCsrf([
                 'reconcile_status'    => 'paid',
                 'reconcile_reference' => 'UTR999999',
                 'reconcile_reason'    => 'Attempting override',
-            ])->assertRedirectTo('/admin/orders/' . $cfOid);
+            ]))->assertRedirectTo('/admin/orders/' . $cfOid);
         $cfReconcileAfter = $this->findOrderRow($orderModel, $cfOid);
         $this->assertSame('pending', $cfReconcileAfter['payment_status']);
 
         // COD manual reconciliation requires ref + reason and writes audit row
         $this->withSession(['_admin_id' => self::$adminId])
-            ->post('/admin/orders/' . $codOid . '/payment-reconcile', [
+            ->post('/admin/orders/' . $codOid . '/payment-reconcile', $this->withCsrf([
                 'reconcile_status'    => 'paid',
                 'reconcile_reference' => 'CASH-RCPT-881',
                 'reconcile_reason'    => 'Cash collected by courier and settled',
-            ])->assertRedirectTo('/admin/orders/' . $codOid);
+            ]))->assertRedirectTo('/admin/orders/' . $codOid);
         $codAfter = $this->findOrderRow($orderModel, $codOid);
         $this->assertSame('paid', $codAfter['payment_status']);
+    }
+
+    public function testCredentialsNeverExposedInAdminOrFrontendAndAdminErrorSanitized(): void
+    {
+        // Seed legacy DB credentials to verify they are neither loaded, displayed, nor retained
+        $settingModel = new SettingModel();
+        $settingModel->setSetting('cashfree_app_id', 'DB_LEAK_APP_ID');
+        $settingModel->setSetting('cashfree_secret_key', 'DB_LEAK_SECRET_KEY');
+
+        // 1. Admin Settings view must never expose DB or .env credentials
+        $settingsRes = $this->withSession(['_admin_id' => self::$adminId])->get('/admin/settings');
+        $settingsRes->assertOK();
+        $settingsRes->assertSee('Configured in server .env');
+        $settingsRes->assertDontSee('TEST_APP_ID');
+        $settingsRes->assertDontSee('TEST_SECRET_KEY');
+        $settingsRes->assertDontSee('DB_LEAK_APP_ID');
+        $settingsRes->assertDontSee('DB_LEAK_SECRET_KEY');
+
+        // 2. Saving Cashfree settings must reject/ignore posted credentials and purge legacy DB credentials
+        $saveRes = $this->withSession(['_admin_id' => self::$adminId])
+            ->post('/admin/settings', $this->withCsrf([
+                'section'             => 'cashfree',
+                'cashfree_enabled'    => '1',
+                'cashfree_app_id'     => 'POSTED_APP_ID',
+                'cashfree_secret_key' => 'POSTED_SECRET_KEY',
+            ]));
+        $saveRes->assertRedirectTo('/admin/settings');
+        $this->assertNull($settingModel->find('cashfree_app_id'));
+        $this->assertNull($settingModel->find('cashfree_secret_key'));
+
+        // 3. Frontend checkout view must never expose gateway credentials
+        $this->addSampleCartItem();
+        $checkoutRes = $this->withSession(['_customer_id' => self::$customerId, '_cs_cart' => Services::session()->get('_cs_cart')])
+            ->get('/checkout');
+        $checkoutRes->assertOK();
+        $checkoutRes->assertDontSee('TEST_APP_ID');
+        $checkoutRes->assertDontSee('TEST_SECRET_KEY');
+
+        // 4. Admin Cashfree sync failure shows generic message (never raw exception / SQL table names)
+        $orderModel = new OrderModel();
+        $cfOid = (int)$orderModel->insert([
+            'customer_id' => self::$customerId, 'order_number' => 'OC-2026/27-9099',
+            'customer_name' => 'Buyer One', 'customer_email' => 'buyer1@example.com', 'customer_phone' => '9876543210',
+            'shipping_address' => '123 St', 'shipping_city' => 'Pune', 'shipping_state' => 'MH', 'shipping_pincode' => '411001',
+            'payment_method' => 'cashfree', 'payment_status' => 'pending', 'order_status' => 'pending',
+            'subtotal' => '1100.00', 'tax_amount' => '0.00', 'shipping_cost' => '0.00', 'total' => '1100.00',
+            'created_at' => date('Y-m-d H:i:s'),
+        ], true);
+
+        $db = \Config\Database::connect('tests');
+        $db->query('ALTER TABLE db_payment_transactions RENAME TO db_payment_transactions_tmp');
+        try {
+            $syncRes = $this->withSession(['_admin_id' => self::$adminId])
+                ->post('/admin/orders/' . $cfOid . '/cashfree-sync', $this->withCsrf());
+            $syncRes->assertRedirectTo('/admin/orders/' . $cfOid);
+            $flashErr = (string)Services::session()->getFlashdata('error');
+            $this->assertStringContainsString('logged server-side', $flashErr);
+            $this->assertStringNotContainsString('db_payment_transactions', $flashErr);
+            $this->assertStringNotContainsString('TEST_SECRET_KEY', $flashErr);
+        } finally {
+            $db->query('ALTER TABLE db_payment_transactions_tmp RENAME TO db_payment_transactions');
+        }
+    }
+
+    public function testCsrfProtectsNormalPostRoutesAndExcludesCashfreeWebhooks(): void
+    {
+        // 1. Normal storefront, account, cart API, and admin POST routes must reject missing CSRF tokens
+        $this->addSampleCartItem();
+        foreach ([
+            ['/checkout', ['_customer_id' => self::$customerId, '_cs_cart' => Services::session()->get('_cs_cart')], ['name' => 'Test']],
+            ['/api/cart/update', ['_cs_cart' => Services::session()->get('_cs_cart')], ['key' => 'x', 'quantity' => 1]],
+            ['/account/orders/1/checkout', ['_customer_id' => self::$customerId], []],
+            ['/admin/orders/1', ['_admin_id' => self::$adminId], ['order_status' => 'confirmed']],
+        ] as [$uri, $sess, $payload]) {
+            $blocked = false;
+            try {
+                $this->withSession($sess)->post($uri, $payload);
+            } catch (\CodeIgniter\Security\Exceptions\SecurityException) {
+                $blocked = true;
+            }
+            $this->assertTrue($blocked, 'Expected SecurityException (CSRF protection) on POST ' . $uri);
+        }
+
+        // 2. Cart API update succeeds when valid CSRF token is included
+        $this->addSampleCartItem();
+        $cartItems = Services::session()->get('_cs_cart');
+        $cartKey = is_array($cartItems) ? (string)array_key_first($cartItems) : '';
+        $cartApiRes = $this->withSession(['_customer_id' => self::$customerId, '_cs_cart' => $cartItems])
+            ->post('/api/cart/update', $this->withCsrf(['key' => $cartKey, 'quantity' => 3]));
+        $cartApiRes->assertOK();
+
+        // 3. Cashfree webhook routes bypass CSRF cleanly (controller handles signature/header checks instead)
+        $whPrimary = $this->post('/webhooks/cashfree');
+        $whPrimary->assertStatus(400);
+
+        $whAlias = $this->withHeaders([
+            'x-webhook-signature' => 'invalid_sig',
+            'x-webhook-timestamp' => (string)time(),
+        ])->withBody('{"type":"TEST"}')->post('/payment/cashfree/webhook');
+        $whAlias->assertStatus(401);
     }
 }

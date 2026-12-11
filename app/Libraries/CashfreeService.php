@@ -26,20 +26,13 @@ class CashfreeService
     {
         $this->config = $config ?? config(CashfreeConfig::class);
 
-        $dbAppId = trim((string)store_setting('cashfree_app_id', ''));
-        $dbSecret = trim((string)store_setting('cashfree_secret_key', ''));
-        $dbEnv = trim((string)store_setting('cashfree_env', ''));
-        $dbEnabled = store_setting('cashfree_enabled', '');
-
-        $this->appId = $dbAppId !== '' ? $dbAppId : $this->config->appId;
-        $this->secretKey = $dbSecret !== '' ? $dbSecret : $this->config->secretKey;
+        // API credentials and gateway environment are sourced exclusively from server .env config.
+        $this->appId = $this->config->appId;
+        $this->secretKey = $this->config->secretKey;
         $this->apiVersion = $this->config->apiVersion ?: '2025-01-01';
+        $this->environment = $this->config->isProduction() ? 'production' : 'sandbox';
 
-        $rawEnv = $dbEnv !== '' ? $dbEnv : $this->config->environment;
-        $this->environment = in_array(strtolower($rawEnv), ['production', 'prod', 'live'], true)
-            ? 'production'
-            : 'sandbox';
-
+        $dbEnabled = store_setting('cashfree_enabled', '');
         if ($dbEnabled !== '') {
             $this->enabled = ($dbEnabled === '1');
         } elseif ($this->config->enabled !== null) {
@@ -112,6 +105,11 @@ class CashfreeService
     public function getJsMode(): string
     {
         return $this->isProduction() ? 'production' : 'sandbox';
+    }
+
+    public function getWebhookToleranceSeconds(): int
+    {
+        return $this->config->webhookToleranceSeconds;
     }
 
     /**
@@ -830,6 +828,25 @@ class CashfreeService
             'status'           => $cfStatus,
             'message'          => $failureReason !== '' ? $failureReason : 'Payment was not completed.',
         ];
+    }
+
+    /**
+     * Validate webhook timestamp freshness against configurable tolerance (seconds).
+     * Supports Unix seconds (10 digits) and milliseconds (13 digits).
+     */
+    public function isWebhookTimestampFresh(string $timestamp, ?int $now = null): bool
+    {
+        $ts = trim($timestamp);
+        if ($ts === '' || !ctype_digit($ts)) {
+            return false;
+        }
+        $rawVal = (int)$ts;
+        $tsSeconds = strlen($ts) >= 13 ? intdiv($rawVal, 1000) : $rawVal;
+        if ($tsSeconds <= 0) {
+            return false;
+        }
+        $refNow = $now ?? time();
+        return abs($refNow - $tsSeconds) <= $this->getWebhookToleranceSeconds();
     }
 
     /**
