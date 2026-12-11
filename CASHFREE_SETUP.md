@@ -47,7 +47,8 @@ Configure the following endpoints in your **Cashfree Payment Gateway Dashboard**
   ```text
   https://your-domain.com/webhooks/cashfree
   ```
-  Subscribe to order/payment status events (e.g., `PAYMENT_SUCCESS_WEBHOOK`, `PAYMENT_FAILED_WEBHOOK`, `PAYMENT_USER_DROPPED_WEBHOOK`, and refund webhooks).
+  Set the Dashboard Webhook API version to **`2026-01-01`** and subscribe to payment and refund status events (`PAYMENT_SUCCESS_WEBHOOK`, `PAYMENT_FAILED_WEBHOOK`, `PAYMENT_USER_DROPPED_WEBHOOK`, and `REFUND_STATUS_WEBHOOK`).
+  - `CASHFREE_API_VERSION` in `.env` controls outbound REST requests (`2025-01-01` default or `2026-01-01` supported by `cashfree/cashfree-pg` v6.0.8) independently of the Dashboard webhook version (`2026-01-01`).
 - **Return URL (sent dynamically per order via `OrderMeta`):**
   ```text
   https://your-domain.com/payment/cashfree/return?order_id={order_id}

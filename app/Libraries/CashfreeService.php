@@ -9,10 +9,12 @@ use Config\Cashfree as CashfreeConfig;
 
 class CashfreeService
 {
-    private const SDK_CLIENT_CLASS   = '\\Cashfree\\Cashfree';
-    private const SDK_CUSTOMER_CLASS = '\\Cashfree\\Model\\CustomerDetails';
-    private const SDK_META_CLASS     = '\\Cashfree\\Model\\OrderMeta';
-    private const SDK_REQUEST_CLASS  = '\\Cashfree\\Model\\CreateOrderRequest';
+    private const SDK_CLIENT_CLASS      = '\\Cashfree\\Cashfree';
+    private const SDK_CUSTOMER_CLASS    = '\\Cashfree\\Model\\CustomerDetails';
+    private const SDK_META_CLASS        = '\\Cashfree\\Model\\OrderMeta';
+    private const SDK_REQUEST_CLASS     = '\\Cashfree\\Model\\CreateOrderRequest';
+    private const GUZZLE_CLIENT_CLASS   = 'GuzzleHttp\\Client';
+    private const SDK_HTTP_CLIENT_ALIAS = 'Cashfree\\GuzzleHttp\\Client';
 
     private CashfreeConfig $config;
     private bool $enabled;
@@ -161,7 +163,35 @@ class CashfreeService
             $client->XApiVersion = $this->apiVersion;
         }
 
+        $this->ensureSdkHttpClientAlias();
+
         return $client;
+    }
+
+    /**
+     * Workaround for cashfree/cashfree-pg 6.0.8 unqualified GuzzleHttp\Client type-hint
+     * inside namespace Cashfree (resolves to Cashfree\GuzzleHttp\Client).
+     */
+    public function ensureSdkHttpClientAlias(): bool
+    {
+        if (class_exists(self::SDK_HTTP_CLIENT_ALIAS, false)) {
+            return true;
+        }
+        $guzzleClass = self::GUZZLE_CLIENT_CLASS;
+        if (!class_exists($guzzleClass)) {
+            return false;
+        }
+        try {
+            $ok = @class_alias($guzzleClass, self::SDK_HTTP_CLIENT_ALIAS);
+            if (!$ok && !class_exists(self::SDK_HTTP_CLIENT_ALIAS, false)) {
+                log_message('warning', 'Cashfree SDK HTTP client alias registration returned false.');
+                return false;
+            }
+            return true;
+        } catch (\Throwable $e) {
+            log_message('warning', 'Cashfree SDK HTTP client alias error: ' . $this->formatSafeErrorDetail($e));
+            return false;
+        }
     }
 
     /**
@@ -169,10 +199,13 @@ class CashfreeService
      */
     public function buildHttpClient(): ?object
     {
+        if (!$this->ensureSdkHttpClientAlias()) {
+            return null;
+        }
         if ($this->httpClient !== null) {
             return $this->httpClient;
         }
-        $guzzleClass = '\\GuzzleHttp\\Client';
+        $guzzleClass = self::GUZZLE_CLIENT_CLASS;
         if (!class_exists($guzzleClass)) {
             return null;
         }
@@ -314,6 +347,7 @@ class CashfreeService
                 'event_type'     => 'order_create_db_error',
                 'payment_status' => (string)($order['payment_status'] ?? 'pending'),
                 'error_category' => 'database_error',
+                'error_detail'   => $this->formatSafeErrorDetail($dbEx),
             ]);
             throw new \RuntimeException('Database error while checking payment status.', 0, $dbEx);
         }
@@ -415,7 +449,7 @@ class CashfreeService
             [$orderEntity] = $client->PGCreateOrder($request, null, null, $this->buildHttpClient());
         } catch (\Throwable $e) {
             $errInfo = $this->classifyError($e);
-            $safeReason = substr(trim($this->sanitizeSensitiveText($e->getMessage())), 0, 250);
+            $safeDetail = $this->formatSafeErrorDetail($e);
             $txId = null;
             try {
                 $txId = $txModel->recordOrUpdateByGatewayOrder($gatewayOrderId, [
@@ -425,7 +459,7 @@ class CashfreeService
                     'currency'       => 'INR',
                     'status'         => 'failed',
                     'response_code'  => $errInfo['code'],
-                    'failure_reason' => $safeReason !== '' ? $safeReason : 'Gateway order creation failed',
+                    'failure_reason' => $safeDetail !== '' ? $safeDetail : 'Gateway order creation failed',
                 ]);
             } catch (\Throwable $dbEx) {
                 $this->logPaymentEvent('error', [
@@ -435,6 +469,7 @@ class CashfreeService
                     'payment_status'   => 'failed',
                     'api_status_code'  => $errInfo['http_code'],
                     'error_category'   => 'database_error',
+                    'error_detail'     => $this->formatSafeErrorDetail($dbEx),
                 ]);
             }
             $this->logPaymentEvent('error', [
@@ -445,6 +480,7 @@ class CashfreeService
                 'payment_status'   => 'failed',
                 'api_status_code'  => $errInfo['http_code'],
                 'error_category'   => $errInfo['category'],
+                'error_detail'     => $safeDetail,
             ]);
             throw new \RuntimeException(
                 $errInfo['category'] === 'network_timeout'
@@ -477,6 +513,7 @@ class CashfreeService
                 'payment_status'   => 'failed',
                 'api_status_code'  => 502,
                 'error_category'   => 'invalid_response',
+                'error_detail'     => 'Gateway did not return payment_session_id.',
             ]);
             throw new \RuntimeException('Gateway returned an invalid checkout response. Please retry.');
         }
@@ -508,6 +545,7 @@ class CashfreeService
                 'payment_status'   => 'pending',
                 'api_status_code'  => 200,
                 'error_category'   => 'database_error',
+                'error_detail'     => $this->formatSafeErrorDetail($dbEx),
             ]);
             throw new \RuntimeException('Database error while saving payment attempt.', 0, $dbEx);
         }
@@ -565,6 +603,7 @@ class CashfreeService
                 'payment_status'   => (string)($order['payment_status'] ?? 'pending'),
                 'api_status_code'  => $errInfo['http_code'],
                 'error_category'   => $errInfo['category'],
+                'error_detail'     => $this->formatSafeErrorDetail($e),
             ]);
             throw $e;
         }
@@ -921,9 +960,44 @@ class CashfreeService
             'error_category'   => (string)($fields['error_category'] ?? 'none'),
             'timestamp'        => gmdate('c'),
         ];
+        if (!empty($fields['error_detail'])) {
+            $cleanDetail = trim((string)preg_replace('/\s+/', ' ', $this->sanitizeSensitiveText((string)$fields['error_detail'])));
+            if ($cleanDetail !== '') {
+                $record['error_detail'] = substr($cleanDetail, 0, 160);
+            }
+        }
 
         $safeJson = $this->sanitizeSensitiveText((string)json_encode($record, JSON_UNESCAPED_SLASHES));
         log_message($level, 'PAYMENT_AUDIT ' . $safeJson);
+    }
+
+    public function formatSafeErrorDetail(\Throwable $e): string
+    {
+        $raw = trim((string)$e->getMessage());
+        if ($raw === '') {
+            return substr(get_class($e), 0, 160);
+        }
+
+        // Summarize API JSON error payload if present rather than dumping complete raw responses
+        $summary = $raw;
+        $jsonStart = strpos($raw, '{');
+        if ($jsonStart !== false) {
+            $prefix = trim((string)preg_replace('/\s+/', ' ', substr($raw, 0, $jsonStart)));
+            $decoded = json_decode(substr($raw, $jsonStart), true);
+            if (is_array($decoded) && (!empty($decoded['message']) || !empty($decoded['code']) || !empty($decoded['type']))) {
+                $parts = array_filter([
+                    !empty($decoded['type']) ? (string)$decoded['type'] : '',
+                    !empty($decoded['code']) ? (string)$decoded['code'] : '',
+                    !empty($decoded['message']) ? (string)$decoded['message'] : '',
+                ]);
+                $summary = ($prefix !== '' ? $prefix . ' ' : '') . implode(': ', $parts);
+            } else {
+                $summary = $prefix !== '' ? $prefix : $raw;
+            }
+        }
+
+        $clean = trim((string)preg_replace('/\s+/', ' ', $this->sanitizeSensitiveText($summary)));
+        return substr($clean, 0, 160);
     }
 
     public function sanitizeSensitiveText(string $text): string
@@ -936,9 +1010,10 @@ class CashfreeService
         }
         $patterns = [
             '/\bsession_[A-Za-z0-9_-]{8,}\b/' => '[REDACTED_SESSION]',
-            '/(x-client-secret|x-client-id|x-webhook-signature|authorization)\s*[:=]\s*([^\s,;}"\']+)/i' => '$1=[REDACTED]',
+            '/\b(customer_phone|customer_name|customer_email|customer_id|payment_session_id|x-client-secret|x-client-id|x-webhook-signature|authorization)\b(["\']?\s*[:=]\s*["\']?)([^"\',}\s\]]+)/i' => '$1$2[REDACTED]',
             '/\bBearer\s+[A-Za-z0-9._-]+\b/i' => 'Bearer [REDACTED]',
-            '/\b(?:\d[ -]?){13,19}\b/' => '[CARD_REDACTED]',
+            '/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i' => '[EMAIL_REDACTED]',
+            '/\b(?:\d[ -]?){10,19}\b/' => '[REDACTED_NUM]',
             '/\b(cvv|cvc|otp)\s*[:=]\s*\d{3,8}\b/i' => '$1=[REDACTED]',
         ];
         foreach ($patterns as $regex => $replacement) {
@@ -952,9 +1027,16 @@ class CashfreeService
      */
     public function classifyError(\Throwable $e): array
     {
+        if ($e instanceof \TypeError || $e instanceof \Error) {
+            return ['category' => 'sdk_type_error', 'http_code' => 500, 'code' => 'SDK_TYPE_ERROR'];
+        }
+
         $msg = strtolower($e->getMessage());
         $code = (int)$e->getCode();
 
+        if ($code >= 400 && $code < 500) {
+            return ['category' => 'gateway_api_error', 'http_code' => $code, 'code' => 'HTTP_' . $code];
+        }
         if (
             str_contains($msg, 'timed out')
             || str_contains($msg, 'timeout')
@@ -967,7 +1049,7 @@ class CashfreeService
         if (str_contains($msg, 'sql') || str_contains($msg, 'database') || str_contains($msg, 'no such table') || str_contains($msg, 'unable to prepare')) {
             return ['category' => 'database_error', 'http_code' => 500, 'code' => 'DB_ERROR'];
         }
-        if ($code >= 400 && $code < 600) {
+        if ($code >= 500 && $code < 600) {
             return ['category' => 'gateway_api_error', 'http_code' => $code, 'code' => 'HTTP_' . $code];
         }
         return ['category' => 'gateway_api_error', 'http_code' => 502, 'code' => 'GATEWAY_ERROR'];

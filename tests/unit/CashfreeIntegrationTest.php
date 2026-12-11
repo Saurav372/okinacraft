@@ -19,6 +19,10 @@ use Config\Services;
  * @method void assertNotSame(mixed $expected, mixed $actual, string $message = '')
  * @method void assertNotNull(mixed $actual, string $message = '')
  * @method void assertIsArray(mixed $actual, string $message = '')
+ * @method void assertIsObject(mixed $actual, string $message = '')
+ * @method void assertCount(int $expectedCount, \Countable|iterable $haystack, string $message = '')
+ * @method void assertLessThanOrEqual(mixed $expected, mixed $actual, string $message = '')
+ * @method void assertFileExists(string $filename, string $message = '')
  * @method void assertContains(mixed $needle, iterable $haystack, string $message = '')
  * @method void assertNotContains(mixed $needle, iterable $haystack, string $message = '')
  * @method void assertMatchesRegularExpression(string $pattern, string $string, string $message = '')
@@ -607,7 +611,7 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
         $this->assertSame(500, $failRes->getStatusCode());
         $this->assertSame('pending', $this->findOrderRow($orderModel, (int)$order['id'])['payment_status']);
 
-        $eventKey = hash('sha256', implode('|', ['PAYMENT_SUCCESS_WEBHOOK', $gwId, 'cfp_replay_1', $eventTime]));
+        $eventKey = hash('sha256', implode('|', ['PAYMENT_SUCCESS_WEBHOOK', $gwId, 'cfp_replay_1', '', '', $eventTime]));
         $this->assertFalse($eventModel->hasProcessed($eventKey));
 
         // 3. Simulate concurrent in-flight duplicate ('processing' claim already held)
@@ -719,5 +723,362 @@ final class CashfreeIntegrationTest extends CIUnitTestCase
         $mig->up();
         $orderIdxAfterUp = $this->listSqliteIndexes($db, 'db_orders');
         $this->assertContains('idx_orders_payment_status', $orderIdxAfterUp);
+    }
+
+    // ---- 7. CASHFREE WEBHOOK 2026-01-01 REFUND & MILLISECOND TIMESTAMP TESTS ----
+
+    public function testWebhook20260101MillisecondTimestampAndRefundEventsAndDeduplication(): void
+    {
+        $orderModel = new OrderModel();
+        $txModel = new PaymentTransactionModel();
+        $order = $this->seedOrder('1098.00', 'paid', 'pending');
+        $gwId = 'GW_REF_2026_1';
+        $txModel->insert([
+            'order_id'           => $order['id'],
+            'gateway'            => 'cashfree',
+            'gateway_order_id'   => $gwId,
+            'gateway_payment_id' => '789727431',
+            'amount'             => '1098.00',
+            'currency'           => 'INR',
+            'status'             => 'paid',
+        ]);
+
+        // Outbound API version stays independently configurable while 2026-01-01 webhooks are handled
+        $this->setEnv('sandbox', 'TEST_APP_ID', 'TEST_SECRET_KEY', '2025-01-01', 'true');
+        $svcCfgCheck = new CashfreeService(new CashfreeConfig());
+        $this->assertSame('2025-01-01', $svcCfgCheck->getConfig()->apiVersion);
+
+        // 13-digit millisecond timestamp checks (stale rejected with 401, fresh accepted)
+        $partPayload = [
+            'data' => [
+                'refund' => [
+                    'cf_refund_id'    => 11325632,
+                    'cf_payment_id'   => 789727431,
+                    'refund_id'       => 'refund_part_1',
+                    'order_id'        => $gwId,
+                    'refund_amount'   => 400.00,
+                    'refund_currency' => 'INR',
+                    'refund_status'   => 'SUCCESS',
+                ],
+            ],
+            'event_time' => '2026-12-12T02:20:00+05:30',
+            'type'       => 'REFUND_STATUS_WEBHOOK',
+        ];
+        $partBody = (string)json_encode($partPayload);
+        $staleMsTs = (string)((time() - 900) * 1000);
+        [$staleMsSig] = $this->signWebhook($partBody, $staleMsTs);
+
+        $ctrlPartial = new CashfreeWebhookController($this->makeMockService(
+            ['order_id' => $gwId, 'order_amount' => 1098.0, 'order_currency' => 'INR', 'order_status' => 'PAID'],
+            [['cf_payment_id' => '789727431', 'payment_status' => 'SUCCESS', 'payment_group' => 'upi']],
+            [['cf_refund_id' => '11325632', 'refund_amount' => 400.0, 'refund_status' => 'SUCCESS']]
+        ));
+        $ctrlPartial->initController(Services::request(), Services::response(), Services::logger());
+        $this->assertSame(401, $ctrlPartial->processRawWebhook($partBody, $staleMsSig, $staleMsTs, 'idem_ref_1')->getStatusCode());
+        $this->assertSame('paid', $this->findOrderRow($orderModel, (int)$order['id'])['payment_status']);
+
+        // Partial refund webhook (2026-01-01 data.refund structure + 13-digit ms timestamp) -> partially_refunded
+        $freshMsTs = (string)(time() * 1000);
+        [$freshMsSig] = $this->signWebhook($partBody, $freshMsTs);
+        $partRes = $ctrlPartial->processRawWebhook($partBody, $freshMsSig, $freshMsTs, 'idem_ref_1');
+        $this->assertSame(200, $partRes->getStatusCode());
+        $afterPart = $this->findOrderRow($orderModel, (int)$order['id']);
+        $this->assertSame('partially_refunded', $afterPart['payment_status']);
+        $this->assertSame('pending', $afterPart['order_status']);
+
+        // Duplicate refund notification with same x-idempotency-key -> 200 deduplicated
+        $dupPartRes = $ctrlPartial->processRawWebhook($partBody, $freshMsSig, $freshMsTs, 'idem_ref_1');
+        $this->assertSame(200, $dupPartRes->getStatusCode());
+        $dupPartJson = json_decode((string)$dupPartRes->getBody(), true);
+        $this->assertTrue(is_array($dupPartJson) && !empty($dupPartJson['deduplicated']));
+
+        // Second refund notification for the SAME order (remaining 698.00) must NOT be deduplicated -> refunded
+        $secondPayload = $partPayload;
+        $secondPayload['data']['refund']['cf_refund_id'] = 11325999;
+        $secondPayload['data']['refund']['refund_id'] = 'refund_part_2';
+        $secondPayload['data']['refund']['refund_amount'] = 698.00;
+        $secondPayload['event_time'] = '2026-12-12T02:25:00+05:30';
+        $secondBody = (string)json_encode($secondPayload);
+        [$secondSig, $secondTs] = $this->signWebhook($secondBody, (string)(time() * 1000));
+
+        $ctrlFull = new CashfreeWebhookController($this->makeMockService(
+            ['order_id' => $gwId, 'order_amount' => 1098.0, 'order_currency' => 'INR', 'order_status' => 'PAID'],
+            [['cf_payment_id' => '789727431', 'payment_status' => 'SUCCESS', 'payment_group' => 'upi']],
+            [
+                ['cf_refund_id' => '11325632', 'refund_amount' => 400.0, 'refund_status' => 'SUCCESS'],
+                ['cf_refund_id' => '11325999', 'refund_amount' => 698.0, 'refund_status' => 'SUCCESS'],
+            ]
+        ));
+        $ctrlFull->initController(Services::request(), Services::response(), Services::logger());
+        $secondRes = $ctrlFull->processRawWebhook($secondBody, $secondSig, $secondTs, 'idem_ref_2');
+        $this->assertSame(200, $secondRes->getStatusCode());
+        $secondJson = json_decode((string)$secondRes->getBody(), true);
+        $this->assertTrue(is_array($secondJson) && empty($secondJson['deduplicated']));
+        $afterFull = $this->findOrderRow($orderModel, (int)$order['id']);
+        $this->assertSame('refunded', $afterFull['payment_status']);
+        $this->assertSame('pending', $afterFull['order_status']);
+
+        // Single-shot full refund webhook on a separate paid order
+        $fullOrder = $this->seedOrder('550.00', 'paid', 'pending');
+        $gwFull = 'GW_REF_FULL_2';
+        $txModel->insert([
+            'order_id'           => $fullOrder['id'],
+            'gateway'            => 'cashfree',
+            'gateway_order_id'   => $gwFull,
+            'gateway_payment_id' => '99112233',
+            'amount'             => '550.00',
+            'currency'           => 'INR',
+            'status'             => 'paid',
+        ]);
+        $fullPayload = [
+            'data' => [
+                'refund' => [
+                    'cf_refund_id'    => 22334455,
+                    'cf_payment_id'   => 99112233,
+                    'refund_id'       => 'refund_full_1',
+                    'order_id'        => $gwFull,
+                    'refund_amount'   => 550.00,
+                    'refund_currency' => 'INR',
+                    'refund_status'   => 'SUCCESS',
+                ],
+            ],
+            'event_time' => '2026-12-12T02:26:00+05:30',
+            'type'       => 'REFUND_STATUS_WEBHOOK',
+        ];
+        $fullBody = (string)json_encode($fullPayload);
+        [$fullSig, $fullTs] = $this->signWebhook($fullBody, (string)(time() * 1000));
+        $ctrlSingleFull = new CashfreeWebhookController($this->makeMockService(
+            ['order_id' => $gwFull, 'order_amount' => 550.0, 'order_currency' => 'INR', 'order_status' => 'PAID'],
+            [['cf_payment_id' => '99112233', 'payment_status' => 'SUCCESS', 'payment_group' => 'card']],
+            [['cf_refund_id' => '22334455', 'refund_amount' => 550.0, 'refund_status' => 'SUCCESS']]
+        ));
+        $ctrlSingleFull->initController(Services::request(), Services::response(), Services::logger());
+        $this->assertSame(200, $ctrlSingleFull->processRawWebhook($fullBody, $fullSig, $fullTs, 'idem_ref_full')->getStatusCode());
+        $this->assertSame('refunded', $this->findOrderRow($orderModel, (int)$fullOrder['id'])['payment_status']);
+        $this->assertSame('pending', $this->findOrderRow($orderModel, (int)$fullOrder['id'])['order_status']);
+    }
+
+    // ---- 8. REAL CASHFREE SDK 6.0.8 + GUZZLE MOCKHANDLER REGRESSION TESTS ----
+
+    /**
+     * Build a real CashfreeService (real buildClient() -> \Cashfree\Cashfree) wired to a
+     * Guzzle MockHandler transport so all 5 SDK methods execute their true PHP type-hints.
+     *
+     * @param list<object> $queuedResponses
+     * @param array<int, array<string, mixed>> $historyContainer
+     */
+    private function makeRealSdkWithMockHandler(array $queuedResponses, array &$historyContainer): CashfreeService
+    {
+        $mockCls = '\\GuzzleHttp\\Handler\\MockHandler';
+        $stackCls = '\\GuzzleHttp\\HandlerStack';
+        $mwCls = '\\GuzzleHttp\\Middleware';
+        $clientCls = '\\GuzzleHttp\\Client';
+
+        $mock = new $mockCls($queuedResponses);
+        $stack = $stackCls::create($mock);
+        $stack->push($mwCls::history($historyContainer));
+
+        $cfg = new CashfreeConfig();
+        $mockHttp = new $clientCls([
+            'handler'         => $stack,
+            'timeout'         => $cfg->httpTimeout,
+            'connect_timeout' => $cfg->httpConnectTimeout,
+        ]);
+
+        return new class($cfg, $mockHttp) extends CashfreeService {
+            private object $mockHttp;
+
+            public function __construct(CashfreeConfig $cfg, object $mockHttp)
+            {
+                parent::__construct($cfg);
+                $this->mockHttp = $mockHttp;
+            }
+
+            public function buildHttpClient(): ?object
+            {
+                return $this->ensureSdkHttpClientAlias() ? $this->mockHttp : null;
+            }
+        };
+    }
+
+    public function testRealSdkAllFiveMethodsWorkWithAliasAndMockHandler(): void
+    {
+        $this->setEnv('sandbox', 'TEST_APP_ID', 'TEST_SECRET_KEY', '2026-01-01', 'true');
+        $order = $this->seedOrder('3328.00');
+        $respCls = '\\GuzzleHttp\\Psr7\\Response';
+        $gwOrderId = 'OC-2026-27-1004_mock01';
+
+        $history = [];
+        $svc = $this->makeRealSdkWithMockHandler([
+            // 1. PGCreateOrder
+            new $respCls(200, ['Content-Type' => 'application/json'], (string)json_encode([
+                'cf_order_id'        => 'cf_ord_real_1',
+                'order_id'           => $gwOrderId,
+                'order_amount'       => 3328.0,
+                'order_currency'     => 'INR',
+                'order_status'       => 'ACTIVE',
+                'payment_session_id' => 'session_real_sdk_0123456789',
+            ])),
+            // 2. PGFetchOrder
+            new $respCls(200, ['Content-Type' => 'application/json'], (string)json_encode([
+                'cf_order_id'    => 'cf_ord_real_1',
+                'order_id'       => $gwOrderId,
+                'order_amount'   => 3328.0,
+                'order_currency' => 'INR',
+                'order_status'   => 'PAID',
+            ])),
+            // 3. PGOrderFetchPayment
+            new $respCls(200, ['Content-Type' => 'application/json'], (string)json_encode([
+                'cf_payment_id'  => '5544332211',
+                'order_id'       => $gwOrderId,
+                'payment_status' => 'SUCCESS',
+                'payment_amount' => 3328.0,
+                'payment_group'  => 'upi',
+            ])),
+            // 4. PGOrderFetchPayments
+            new $respCls(200, ['Content-Type' => 'application/json'], (string)json_encode([[
+                'cf_payment_id'  => '5544332211',
+                'order_id'       => $gwOrderId,
+                'payment_status' => 'SUCCESS',
+                'payment_amount' => 3328.0,
+                'payment_group'  => 'upi',
+            ]])),
+            // 5. PGOrderFetchRefunds
+            new $respCls(200, ['Content-Type' => 'application/json'], (string)json_encode([[
+                'cf_refund_id'    => '99887766',
+                'cf_payment_id'   => '5544332211',
+                'order_id'        => $gwOrderId,
+                'refund_id'       => 'ref_real_1',
+                'refund_amount'   => 3328.0,
+                'refund_currency' => 'INR',
+                'refund_status'   => 'SUCCESS',
+            ]])),
+        ], $history);
+
+        // Verify alias registered safely and timeout-configured Guzzle client satisfies Cashfree\GuzzleHttp\Client
+        $httpClient = $svc->buildHttpClient();
+        $this->assertNotNull($httpClient);
+        $this->assertTrue(class_exists('Cashfree\\GuzzleHttp\\Client', false));
+        $this->assertTrue(is_a($httpClient, 'Cashfree\\GuzzleHttp\\Client'));
+
+        // Execute all 5 real Cashfree\Cashfree SDK methods (no anonymous PGCreateOrder stub)
+        $created = $svc->createGatewayOrder($order);
+        $this->assertFalse($created['already_paid']);
+        $this->assertStringStartsWith('session_real_sdk_', $created['payment_session_id']);
+
+        $fetchedOrder = $svc->fetchOrder($gwOrderId);
+        $this->assertIsObject($fetchedOrder);
+        if (is_object($fetchedOrder) && method_exists($fetchedOrder, 'getOrderStatus')) {
+            $this->assertSame('PAID', $fetchedOrder->getOrderStatus());
+        }
+
+        $fetchedPayment = $svc->fetchPayment($gwOrderId, '5544332211');
+        $this->assertIsObject($fetchedPayment);
+        if (is_object($fetchedPayment) && method_exists($fetchedPayment, 'getPaymentStatus')) {
+            $this->assertSame('SUCCESS', $fetchedPayment->getPaymentStatus());
+        }
+
+        $fetchedPayments = $svc->fetchPayments($gwOrderId);
+        $this->assertCount(1, $fetchedPayments);
+
+        $fetchedRefunds = $svc->fetchRefunds($gwOrderId);
+        $this->assertCount(1, $fetchedRefunds);
+
+        // Confirm all 5 requests reached the Guzzle MockHandler transport cleanly with sandbox host + timeouts + headers
+        $this->assertCount(5, $history);
+        foreach ($history as $tx) {
+            /** @var \Psr\Http\Message\RequestInterface $req */
+            $req = $tx['request'];
+            $this->assertSame('sandbox.cashfree.com', $req->getUri()->getHost());
+            $this->assertSame('phpsdk-6.0.8', $req->getHeaderLine('x-sdk-platform'));
+            $this->assertSame('2026-01-01', $req->getHeaderLine('x-api-version'));
+            $this->assertSame(15.0, (float)($tx['options']['timeout'] ?? 0));
+            $this->assertSame(5.0, (float)($tx['options']['connect_timeout'] ?? 0));
+        }
+        $this->assertSame('POST', $history[0]['request']->getMethod());
+        $this->assertSame('/pg/orders', $history[0]['request']->getUri()->getPath());
+    }
+
+    public function testRealSdkApiAuthAndValidationErrorsDistinguishableFromTypeErrorAndLogSanitized(): void
+    {
+        $this->setEnv('sandbox', 'TEST_APP_ID', 'TEST_SECRET_KEY', '2026-01-01', 'true');
+        $respCls = '\\GuzzleHttp\\Psr7\\Response';
+        $txModel = new PaymentTransactionModel();
+
+        // 1. Distinguish PHP \TypeError vs HTTP 401 AuthenticationError vs HTTP 400 ValidationError
+        $history = [];
+        $svc = $this->makeRealSdkWithMockHandler([
+            new $respCls(401, ['Content-Type' => 'application/json'], (string)json_encode([
+                'type'    => 'authentication_error',
+                'code'    => 'authentication_failed',
+                'message' => 'Authentication failed for TEST_SECRET_KEY TEST_APP_ID x-client-secret=SECRET_HEADER_99 customer_email=buyer@example.com session_tok_1234567890',
+            ])),
+            new $respCls(400, ['Content-Type' => 'application/json'], (string)json_encode([
+                'type'    => 'invalid_request_error',
+                'code'    => 'order_meta.return_url.invalid',
+                'message' => 'order_meta.return_url must be a valid https URL with extra padding ' . str_repeat('X', 220),
+            ])),
+        ], $history);
+
+        $typeErrInfo = $svc->classifyError(new \TypeError('Cashfree\Cashfree::PGCreateOrder(): Argument #4'));
+        $this->assertSame('sdk_type_error', $typeErrInfo['category']);
+        $this->assertSame('SDK_TYPE_ERROR', $typeErrInfo['code']);
+
+        // Simulate real 401 from PGCreateOrder
+        $order1 = $this->seedOrder('1098.00');
+        try {
+            $svc->createGatewayOrder($order1);
+            $this->fail('Expected RuntimeException on simulated 401.');
+        } catch (\RuntimeException $ex) {
+            $prev = $ex->getPrevious();
+            $this->assertNotNull($prev);
+            if ($prev instanceof \Throwable) {
+                $authErrInfo = $svc->classifyError($prev);
+                $this->assertSame('gateway_api_error', $authErrInfo['category']);
+                $this->assertSame('HTTP_401', $authErrInfo['code']);
+                $this->assertNotSame($typeErrInfo['code'], $authErrInfo['code']);
+
+                $detail = $svc->formatSafeErrorDetail($prev);
+                $this->assertLessThanOrEqual(160, strlen($detail));
+                $this->assertStringNotContainsString('TEST_SECRET_KEY', $detail);
+                $this->assertStringNotContainsString('TEST_APP_ID', $detail);
+                $this->assertStringNotContainsString('SECRET_HEADER_99', $detail);
+                $this->assertStringNotContainsString('buyer@example.com', $detail);
+                $this->assertStringNotContainsString('session_tok_1234567890', $detail);
+            }
+        }
+        $tx401 = $txModel->getLatestByOrderId((int)$order1['id']);
+        $this->assertIsArray($tx401);
+        $this->assertSame('HTTP_401', is_array($tx401) ? $tx401['response_code'] : null);
+
+        // Simulate real 400 validation error from PGCreateOrder
+        $order2 = $this->seedOrder('1098.00');
+        try {
+            $svc->createGatewayOrder($order2);
+            $this->fail('Expected RuntimeException on simulated 400.');
+        } catch (\RuntimeException) {
+        }
+        $tx400 = $txModel->getLatestByOrderId((int)$order2['id']);
+        $this->assertIsArray($tx400);
+        $this->assertSame('HTTP_400', is_array($tx400) ? $tx400['response_code'] : null);
+        $this->assertLessThanOrEqual(160, strlen((string)(is_array($tx400) ? $tx400['failure_reason'] : '')));
+
+        // Confirm logPaymentEvent writes sanitized, bounded error_detail to log file
+        $svc->logPaymentEvent('error', [
+            'order_id'         => (int)$order1['id'],
+            'event_type'       => 'real_sdk_audit_check',
+            'api_status_code'  => 401,
+            'error_category'   => 'gateway_api_error',
+            'error_detail'     => 'Auth failed TEST_SECRET_KEY TEST_APP_ID Bearer tok_xyz123 buyer@example.com ' . str_repeat('Z', 200),
+        ]);
+        $logFile = WRITEPATH . 'logs/log-' . date('Y-m-d') . '.log';
+        $this->assertFileExists($logFile);
+        $logTail = substr((string)file_get_contents($logFile), -2000);
+        $this->assertStringContainsString('real_sdk_audit_check', $logTail);
+        $this->assertStringContainsString('error_detail', $logTail);
+        $this->assertStringNotContainsString('TEST_SECRET_KEY', $logTail);
+        $this->assertStringNotContainsString('TEST_APP_ID', $logTail);
+        $this->assertStringNotContainsString('tok_xyz123', $logTail);
+        $this->assertStringNotContainsString('buyer@example.com', $logTail);
     }
 }

@@ -27,16 +27,17 @@ class CashfreeWebhookController extends BaseController
             $rawBody = (string)$this->request->getBody();
         }
 
-        $signature = trim((string)$this->request->getHeaderLine('x-webhook-signature'));
-        $timestamp = trim((string)$this->request->getHeaderLine('x-webhook-timestamp'));
+        $signature      = trim((string)$this->request->getHeaderLine('x-webhook-signature'));
+        $timestamp      = trim((string)$this->request->getHeaderLine('x-webhook-timestamp'));
+        $idempotencyKey = trim((string)$this->request->getHeaderLine('x-idempotency-key'));
 
-        return $this->processRawWebhook($rawBody, $signature, $timestamp);
+        return $this->processRawWebhook($rawBody, $signature, $timestamp, $idempotencyKey);
     }
 
     /**
      * Core webhook processor (usable directly by HTTP handler and tests).
      */
-    public function processRawWebhook(string $rawBody, string $signature, string $timestamp)
+    public function processRawWebhook(string $rawBody, string $signature, string $timestamp, string $idempotencyKey = '')
     {
         if ($rawBody === '' || $signature === '' || $timestamp === '') {
             return $this->response->setStatusCode(400)->setJSON([
@@ -95,15 +96,26 @@ class CashfreeWebhookController extends BaseController
 
         $eventType = strtoupper(trim((string)($payload['type'] ?? 'UNKNOWN')));
         $eventTime = trim((string)($payload['event_time'] ?? ''));
-        $gatewayOrderId = trim((string)($payload['data']['order']['order_id'] ?? $payload['data']['payment']['order_id'] ?? ''));
-        $cfPaymentId = trim((string)($payload['data']['payment']['cf_payment_id'] ?? ''));
 
-        // Build deterministic deduplication key for exact webhook delivery replay protection
+        $dataNode    = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $orderNode   = is_array($dataNode['order'] ?? null) ? $dataNode['order'] : [];
+        $paymentNode = is_array($dataNode['payment'] ?? null) ? $dataNode['payment'] : [];
+        $refundNode  = is_array($dataNode['refund'] ?? null) ? $dataNode['refund'] : [];
+
+        $gatewayOrderId = trim((string)($orderNode['order_id'] ?? $paymentNode['order_id'] ?? $refundNode['order_id'] ?? ''));
+        $cfPaymentId    = trim((string)($paymentNode['cf_payment_id'] ?? $refundNode['cf_payment_id'] ?? ''));
+        $cfRefundId     = trim((string)($refundNode['cf_refund_id'] ?? $refundNode['refund_id'] ?? ''));
+        $refundStatus   = strtoupper(trim((string)($refundNode['refund_status'] ?? '')));
+        $headerKey      = trim($idempotencyKey);
+
+        // Deterministic deduplication key covering payment & 2026-01-01 refund events + x-idempotency-key
         $eventKey = hash('sha256', implode('|', [
             $eventType,
             $gatewayOrderId,
             $cfPaymentId,
-            $eventTime !== '' ? $eventTime : hash('sha256', $rawBody),
+            $cfRefundId,
+            $refundStatus,
+            $headerKey !== '' ? $headerKey : ($eventTime !== '' ? $eventTime : hash('sha256', $rawBody)),
         ]));
 
         $eventModel = new PaymentWebhookEventModel();
@@ -189,6 +201,7 @@ class CashfreeWebhookController extends BaseController
                 'payment_status'   => (string)($order['payment_status'] ?? 'pending'),
                 'api_status_code'  => $errInfo['http_code'],
                 'error_category'   => $errInfo['category'],
+                'error_detail'     => $this->cashfree->formatSafeErrorDetail($e),
             ]);
             return $this->response->setStatusCode(500)->setJSON([
                 'ok'    => false,

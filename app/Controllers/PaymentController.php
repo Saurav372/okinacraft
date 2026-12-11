@@ -111,6 +111,7 @@ class PaymentController extends BaseController
                 'payment_status'  => (string)($order['payment_status'] ?? 'pending'),
                 'api_status_code' => $errInfo['http_code'],
                 'error_category'  => $errInfo['category'],
+                'error_detail'    => $this->cashfree->formatSafeErrorDetail($e),
             ]);
             return view('store/cashfree_status', [
                 'pageTitle' => 'Payment Initiation Failed – ' . store_setting('store_name', 'Okina Craft'),

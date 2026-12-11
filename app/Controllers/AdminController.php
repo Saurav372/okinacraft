@@ -609,6 +609,7 @@ class AdminController extends BaseController
                 'payment_status'  => (string)($order['payment_status'] ?? 'pending'),
                 'api_status_code' => $errInfo['http_code'],
                 'error_category'  => $errInfo['category'],
+                'error_detail'    => $cf->formatSafeErrorDetail($e),
             ]);
             log_message('error', 'Admin Cashfree sync failed [order_id=' . $id . ']: ' . $cf->sanitizeSensitiveText($e->getMessage()));
             session()->setFlashdata('error', 'Cashfree payment sync failed. Technical details have been logged server-side.');

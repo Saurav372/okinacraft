@@ -97,3 +97,18 @@ Direct inspection of `cashfree/cashfree-pg` `6.0.8` (`lib/Cashfree.php`, `lib/Ap
   - `GET /payment/cashfree/return` (server-side verification before order confirmation or retry page `store/cashfree_status.php`).
   - `POST /payment/cashfree/webhook` (HMAC signature check + server-side sync).
 - Keep credentials configurable via Admin Settings (`admin/settings.php`) or `.env` placeholders (`.env.example`), defaulting safely to `sandbox`.
+
+---
+
+## 8. Final Implemented Architecture & `2026-01-01` Webhook Addendum
+
+The final implementation incorporates the following security, database, and webhook upgrades:
+
+- **Isolated Payment Schema (`2026_01_12`, `2026_01_13`, `2026_01_14`):** Gateway attempts and webhook events are stored in `payment_transactions` and `payment_webhook_events` (with indexed `orders` & `payment_transactions` lookups) rather than adding gateway columns onto `orders`.
+- **`.env`-Only Credentials & Sanitized Admin Sync:** `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`, and `CASHFREE_API_VERSION` are read strictly from `.env`; Admin Settings only toggles storefront enablement and purges legacy DB credential rows. `AdminController::orderCashfreeSync()` logs sanitized diagnostics server-side and shows generic error notices.
+- **Global CSRF Protection with Webhook Exemptions:** Enabled global CI4 `csrf` filter (`App\Config\Filters::$globals['before']`) protecting all POST forms/APIs while exempting `webhooks/cashfree` and `payment/cashfree/webhook`.
+- **Cashfree Webhook `2026-01-01` Compatibility (`CashfreeWebhookController`):**
+  - Verifies untouched raw `php://input` via SDK `PGVerifyWebhookSignature()` and enforces `x-webhook-timestamp` freshness (`±300s` default via `CASHFREE_WEBHOOK_TOLERANCE`, handling both 10-digit seconds and 13-digit milliseconds).
+  - Extracts `gateway_order_id` across payment (`data.order.order_id`, `data.payment.order_id`) and `2026-01-01` refund (`data.refund.order_id`) payloads.
+  - Atomically claims processing locks (`PaymentWebhookEventModel::claimProcessing()`) using `event_type`, `order_id`, `cf_payment_id`, `cf_refund_id`, `refund_status`, and `x-idempotency-key` (or `event_time`), releasing claims on failure for safe Cashfree retries and transitioning `paid` → `partially_refunded` / `refunded` while keeping `order_status` independent.
+  - Outbound `CASHFREE_API_VERSION` remains independently configurable in `.env` while Dashboard webhooks target `2026-01-01`.
